@@ -335,7 +335,7 @@ const List<_InfoSection> _aboutSections = [
             'settings, and purchases are stored locally on your device and are '
             'never transmitted to any server.',
         'For support or feedback, contact the developer at '
-            'algadipej962@gmail.com.',
+            'jpaserver.admin@gmail.com.',
       ],
     ),
   ];
@@ -388,7 +388,7 @@ const List<_InfoSection> _privacySections = [
       heading: 'CONTACT',
       paragraphs: [
         'If you have any questions about this Privacy Policy, please contact '
-            'the developer at algadipej962@gmail.com. We do not provide '
+            'the developer at jpaserver.admin@gmail.com. We do not provide '
             'telephone support.',
       ],
     ),
@@ -478,7 +478,7 @@ const List<_InfoSection> _termsSections = [
       heading: 'CONTACT',
       paragraphs: [
         'If you have any questions regarding these Terms of Use, please '
-            'contact the developer at algadipej962@gmail.com. We do not '
+            'contact the developer at jpaserver.admin@gmail.com. We do not '
             'provide telephone support.',
       ],
     ),
