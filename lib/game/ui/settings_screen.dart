@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../settings/game_settings.dart';
 import '../settings/settings_controller.dart';
@@ -194,24 +195,16 @@ class SettingsScreen extends StatelessWidget {
                           ),
                           _InfoRow(
                             label: 'PRIVACY POLICY',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const _GameInfoScreen(
-                                  title: 'PRIVACY POLICY',
-                                  sections: _privacySections,
-                                ),
-                              ),
+                            onTap: () => _openExternalUrl(
+                              context,
+                              _privacyPolicyUrl,
                             ),
                           ),
                           _InfoRow(
                             label: 'TERMS OF USE',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const _GameInfoScreen(
-                                  title: 'TERMS OF USE',
-                                  sections: _termsSections,
-                                ),
-                              ),
+                            onTap: () => _openExternalUrl(
+                              context,
+                              _termsOfUseUrl,
                             ),
                           ),
                         ],
@@ -281,6 +274,18 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _openExternalUrl(BuildContext context, String url) async {
+    final launched = await launchUrl(
+      Uri.parse(url),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!launched && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open the link.')),
+      );
+    }
+  }
+
   void _showAbout(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -292,6 +297,11 @@ class SettingsScreen extends StatelessWidget {
      );
    }
  }
+
+const String _privacyPolicyUrl =
+    'https://jpastack.com/apps/stickman-run-app/privacy-policy';
+const String _termsOfUseUrl =
+    'https://jpastack.com/apps/stickman-run-app/terms-of-use';
 
 /// One titled block of an info/legal page: a heading plus paragraphs.
 const List<_InfoSection> _aboutSections = [
@@ -336,150 +346,6 @@ const List<_InfoSection> _aboutSections = [
             'never transmitted to any server.',
         'For support or feedback, contact the developer at '
             'jpaserver.admin@gmail.com.',
-      ],
-    ),
-  ];
-
-const List<_InfoSection> _privacySections = [
-    _InfoSection(
-      heading: 'INTRODUCTION',
-      paragraphs: [
-        'This Privacy Policy explains how Stickman Run (“the App”, '
-            '“we”, “us”) handles information when you use the App. '
-            'We believe in a simple, transparent approach: your data stays on '
-            'your device.',
-      ],
-    ),
-    _InfoSection(
-      heading: 'INFORMATION WE COLLECT',
-      paragraphs: [
-        'The App does not collect, store, or transmit any personal data. '
-            'Game progress, settings, and virtual currency balances are saved '
-            'locally on your device using on-device storage only.',
-        'We do not request or require an account, email address, or any '
-            'identifying information to play.',
-      ],
-    ),
-    _InfoSection(
-      heading: 'THIRD-PARTY SERVICES',
-      paragraphs: [
-        'The App contains no analytics, no advertising SDKs, and no '
-            'third-party trackers. No data is shared with any external service '
-            'or advertising partner.',
-      ],
-    ),
-    _InfoSection(
-      heading: 'CHILDREN’S PRIVACY',
-      paragraphs: [
-        'Because the App does not collect personal information, it is safe '
-            'for use by players of all ages, including children. We do not '
-            'knowingly collect data from children under 13.',
-      ],
-    ),
-    _InfoSection(
-      heading: 'CHANGES TO THIS POLICY',
-      paragraphs: [
-        'We may update this Privacy Policy from time to time. Any changes '
-            'will be reflected within the App. Continued use of the App after '
-            'changes are posted constitutes acceptance of the updated policy.',
-      ],
-    ),
-    _InfoSection(
-      heading: 'CONTACT',
-      paragraphs: [
-        'If you have any questions about this Privacy Policy, please contact '
-            'the developer at jpaserver.admin@gmail.com. We do not provide '
-            'telephone support.',
-      ],
-    ),
-  ];
-
-const List<_InfoSection> _termsSections = [
-    _InfoSection(
-      heading: 'ACCEPTANCE OF TERMS',
-      paragraphs: [
-        'By downloading, accessing, or playing Stickman Run (“the '
-            'App”), you agree to be bound by these Terms of Use. If you do '
-            'not agree to these terms, please do not use the App.',
-      ],
-    ),
-    _InfoSection(
-      heading: 'LICENSE',
-      paragraphs: [
-        'We grant you a personal, non-exclusive, non-transferable, '
-            'revocable license to use the App for your personal, '
-            'non-commercial entertainment. You may not copy, modify, '
-            'distribute, sell, or lease any part of the App, its code, or its '
-            'assets without our prior written consent.',
-      ],
-    ),
-    _InfoSection(
-      heading: 'VIRTUAL CURRENCY & ITEMS',
-      paragraphs: [
-        'Coins, skills, and other in-game items are virtual and have no '
-            'real-world monetary value. Virtual currency cannot be exchanged '
-            'for cash, goods, or services outside of the App. All in-App '
-            'purchases are final where permitted by law.',
-      ],
-    ),
-    _InfoSection(
-      heading: 'ACCEPTABLE USE',
-      paragraphs: [
-        'You agree not to use the App in any way that is unlawful, '
-            'harassing, or abusive, and not to interfere with or disrupt the '
-            'App or any other user’s experience.',
-      ],
-    ),
-    _InfoSection(
-      heading: 'INTELLECTUAL PROPERTY',
-      paragraphs: [
-        'All game assets, artwork, code, audio, and content belong to the '
-            'App’s developers and are protected by applicable copyright and '
-            'intellectual property laws.',
-      ],
-    ),
-    _InfoSection(
-      heading: 'DISCLAIMER OF WARRANTIES',
-      paragraphs: [
-        'The App is provided “as is” and “as available”, without '
-            'warranties of any kind, whether express or implied, including '
-            'but not limited to implied warranties of merchantability and '
-            'fitness for a particular purpose.',
-      ],
-    ),
-    _InfoSection(
-      heading: 'LIMITATION OF LIABILITY',
-      paragraphs: [
-        'To the maximum extent permitted by law, the developers shall not '
-            'be liable for any indirect, incidental, special, consequential, '
-            'or punitive damages arising from your use of, or inability to '
-            'use, the App.',
-      ],
-    ),
-    _InfoSection(
-      heading: 'CHANGES TO THESE TERMS',
-      paragraphs: [
-        'We may revise these Terms of Use at any time. The most current '
-            'version will always be available within the App. Continued use '
-            'of the App after changes are posted constitutes acceptance of '
-            'the revised terms.',
-      ],
-    ),
-    _InfoSection(
-      heading: 'GOVERNING LAW',
-      paragraphs: [
-        'These Terms of Use shall be governed by and construed in '
-            'accordance with the laws of the jurisdiction in which the '
-            'developers are established, without regard to its conflict-of-law '
-            'principles.',
-      ],
-    ),
-    _InfoSection(
-      heading: 'CONTACT',
-      paragraphs: [
-        'If you have any questions regarding these Terms of Use, please '
-            'contact the developer at jpaserver.admin@gmail.com. We do not '
-            'provide telephone support.',
       ],
     ),
   ];
