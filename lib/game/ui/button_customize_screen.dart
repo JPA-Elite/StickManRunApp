@@ -1,16 +1,15 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../engine/entities.dart';
 import '../engine/level_config.dart' as lc;
 import '../engine/stickman_run_engine.dart';
 import '../settings/game_settings.dart';
 import '../settings/settings_controller.dart';
+import 'run_sprites.dart';
 import 'stickman_run_painter.dart';
 
 /// Full-screen button placement editor.
@@ -41,18 +40,24 @@ class _ButtonCustomizeScreenState extends State<ButtonCustomizeScreen> {
   /// loading spinner and ignores further taps.
   bool _saving = false;
 
-  /// In-game visuals for the preview: the level background image plus the
-  /// stickman run-cycle sprites, decoded like the real run screen does.
+  /// In-game visuals for the preview: the level background, run-cycle
+  /// sprites, obstacles and coin, decoded with the same shared pipeline as
+  /// the real run screen so the preview matches gameplay exactly.
   final Map<String, ui.Image> _sprites = {};
+  final Map<String, Color> _spriteColors = {};
 
   static const List<String> _previewSpriteAssets = [
-    'assets/images/forest_background.png',
     'assets/sprites/stickman_run_1.png',
     'assets/sprites/stickman_run_2.png',
     'assets/sprites/stickman_run_3.png',
     'assets/sprites/stickman_run_4.png',
     'assets/sprites/stickman_run_5.png',
     'assets/sprites/stickman_run_6.png',
+    'assets/images/forest_background.png',
+    'assets/images/cactus_obstacle.png',
+    'assets/images/spike_obstacle.png',
+    'assets/images/drone_obstacle.png',
+    'assets/sprites/coin.png',
   ];
 
   @override
@@ -68,66 +73,30 @@ class _ButtonCustomizeScreenState extends State<ButtonCustomizeScreen> {
       image.dispose();
     }
     _sprites.clear();
+    _spriteColors.clear();
     super.dispose();
   }
 
-  /// Decodes the preview background + hero frames. Run frames are inverted
-  /// (black→white) exactly like the run screen so the painter can tint them
-  /// with the stickman color via `BlendMode.srcIn`.
+  /// Decodes the preview sprites with the shared run-sprite pipeline so
+  /// obstacles, coins and the stickman look the same as in the main game.
   Future<void> _loadPreviewSprites() async {
     for (final asset in _previewSpriteAssets) {
-      try {
-        final data = await rootBundle.load(asset);
-        final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
-        final frame = await codec.getNextFrame();
-        var image = frame.image;
-        if (asset.contains('stickman_run_')) {
-          try {
-            final inverted = await _invertColors(image);
-            if (!identical(inverted, image)) {
-              image = inverted;
-              frame.image.dispose();
-            }
-          } catch (_) {}
-        }
-        if (!mounted) {
-          image.dispose();
-          return;
-        }
-        setState(() => _sprites[asset] = image);
-      } catch (_) {
-        // Keep the painter's gradient/hand-drawn fallback for this asset.
+      final sprite = await decodeRunSprite(asset);
+      if (!mounted) {
+        sprite?.dispose();
+        return;
       }
-    }
-  }
-
-  /// Inverts RGB of every opaque pixel (black↔white), preserving alpha.
-  Future<ui.Image> _invertColors(ui.Image image) async {
-    final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-    if (data == null) return image;
-    final src = data.buffer.asUint8List();
-    final out = Uint8List(src.length);
-    for (var i = 0; i < src.length; i += 4) {
-      final a = src[i + 3];
-      if (a == 0) {
-        out[i + 3] = 0;
-      } else {
-        out[i] = 255 - src[i];
-        out[i + 1] = 255 - src[i + 1];
-        out[i + 2] = 255 - src[i + 2];
-        out[i + 3] = a;
+      if (sprite == null) continue;
+      final dominant = await dominantSpriteColor(sprite);
+      if (!mounted) {
+        sprite.dispose();
+        return;
       }
+      setState(() {
+        _sprites[asset] = sprite;
+        if (dominant != null) _spriteColors[asset] = dominant;
+      });
     }
-    final buffer = await ui.ImmutableBuffer.fromUint8List(out);
-    final descriptor = ui.ImageDescriptor.raw(
-      buffer,
-      width: image.width,
-      height: image.height,
-      pixelFormat: ui.PixelFormat.rgba8888,
-    );
-    final codec = await descriptor.instantiateCodec();
-    final frame = await codec.getNextFrame();
-    return frame.image;
   }
 
   StickmanRunSnapshot _previewSnapshot(double width, double height) {
@@ -235,6 +204,7 @@ class _ButtonCustomizeScreenState extends State<ButtonCustomizeScreen> {
                         stickmanColor: Color(s.stickmanColor),
                         highContrast: s.highContrast,
                         sprites: _sprites,
+                        spriteColors: _spriteColors,
                       ),
                     ),
                   ),

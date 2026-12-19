@@ -80,8 +80,8 @@ class SettingsScreen extends StatelessWidget {
                               options: GameDifficulty.values,
                               selected: settings.difficulty,
                               labelOf: (d) => d.label,
-                              onSelected: SettingsController.instance
-                                  .setDifficulty,
+                              onSelected:
+                                  SettingsController.instance.setDifficulty,
                             ),
                           ),
                           const _RowDivider(),
@@ -91,32 +91,33 @@ class SettingsScreen extends StatelessWidget {
                             control: _SegmentGroup<ControlScheme>(
                               options: ControlScheme.values,
                               selected:
-                                  settings.controlScheme ?? ControlScheme.buttons,
+                                  settings.controlScheme ??
+                                  ControlScheme.buttons,
                               labelOf: (s) => s.label,
-                              onSelected: SettingsController.instance
-                                  .setControlScheme,
+                              onSelected:
+                                  SettingsController.instance.setControlScheme,
                             ),
                           ),
-                           const _RowDivider(),
-                           _ButtonPlacementSection(
-                             key: customizeTourKey,
-                             enabled: settings.controlScheme ==
-                                 ControlScheme.buttons,
-                           ),
-                           const _RowDivider(),
-                           _SettingRow(
-                             label: 'VIBRATIONS',
-                             control: _ArcadeSwitch(
-                               value: settings.vibrationsEnabled,
-                               onChanged: (value) {
-                                 if (value) {
-                                   vibrate(HapticIntensity.medium);
-                                 }
-                                 SettingsController.instance
-                                     .setVibrationsEnabled(value);
-                               },
-                             ),
-                           ),
+                          const _RowDivider(),
+                          _ButtonPlacementSection(
+                            key: customizeTourKey,
+                            enabled:
+                                settings.controlScheme == ControlScheme.buttons,
+                          ),
+                          const _RowDivider(),
+                          _SettingRow(
+                            label: 'VIBRATIONS',
+                            control: _ArcadeSwitch(
+                              value: settings.vibrationsEnabled,
+                              onChanged: (value) {
+                                if (value) {
+                                  vibrate(HapticIntensity.medium);
+                                }
+                                SettingsController.instance
+                                    .setVibrationsEnabled(value);
+                              },
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -150,8 +151,7 @@ class SettingsScreen extends StatelessWidget {
                           ),
                           _ArcadeSlider(
                             value: settings.sfxVolume,
-                            onChanged:
-                                SettingsController.instance.setSfxVolume,
+                            onChanged: SettingsController.instance.setSfxVolume,
                           ),
                         ],
                       ),
@@ -166,8 +166,8 @@ class SettingsScreen extends StatelessWidget {
                             label: 'STICKMAN COLOR',
                             control: _StickmanColorPicker(
                               selected: settings.stickmanColor,
-                              onSelected: SettingsController.instance
-                                  .setStickmanColor,
+                              onSelected:
+                                  SettingsController.instance.setStickmanColor,
                             ),
                           ),
                           const _RowDivider(),
@@ -177,8 +177,8 @@ class SettingsScreen extends StatelessWidget {
                               options: CoinSize.values,
                               selected: settings.coinSize,
                               labelOf: (s) => s.label,
-                              onSelected: SettingsController.instance
-                                  .setCoinSize,
+                              onSelected:
+                                  SettingsController.instance.setCoinSize,
                             ),
                           ),
                           const _RowDivider(),
@@ -186,8 +186,8 @@ class SettingsScreen extends StatelessWidget {
                             label: 'HIGH-CONTRAST OUTLINES',
                             control: _ArcadeSwitch(
                               value: settings.highContrast,
-                              onChanged: SettingsController.instance
-                                  .setHighContrast,
+                              onChanged:
+                                  SettingsController.instance.setHighContrast,
                             ),
                           ),
                         ],
@@ -223,17 +223,13 @@ class SettingsScreen extends StatelessWidget {
                           ),
                           _InfoRow(
                             label: 'PRIVACY POLICY',
-                            onTap: () => _openExternalUrl(
-                              context,
-                              _privacyPolicyUrl,
-                            ),
+                            onTap: () =>
+                                _openExternalUrl(context, _privacyPolicyUrl),
                           ),
                           _InfoRow(
                             label: 'TERMS OF USE',
-                            onTap: () => _openExternalUrl(
-                              context,
-                              _termsOfUseUrl,
-                            ),
+                            onTap: () =>
+                                _openExternalUrl(context, _termsOfUseUrl),
                           ),
                         ],
                       ),
@@ -291,10 +287,10 @@ class SettingsScreen extends StatelessWidget {
             },
             child: const Text(
               'RESET',
-               style: TextStyle(
-                 color: Colors.white,
-                 fontWeight: FontWeight.w900,
-               ),
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w900,
+              ),
             ),
           ),
         ],
@@ -308,23 +304,21 @@ class SettingsScreen extends StatelessWidget {
       mode: LaunchMode.externalApplication,
     );
     if (!launched && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open the link.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Could not open the link.')));
     }
   }
 
   void _showAbout(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => const _GameInfoScreen(
-          title: 'ABOUT',
-          sections: _aboutSections,
-        ),
+        builder: (_) =>
+            const _GameInfoScreen(title: 'ABOUT', sections: _aboutSections),
       ),
-     );
-   }
- }
+    );
+  }
+}
 
 const String _privacyPolicyUrl =
     'https://jpastack.com/apps/stickman-run-app/privacy-policy';
@@ -333,52 +327,52 @@ const String _termsOfUseUrl =
 
 /// One titled block of an info/legal page: a heading plus paragraphs.
 const List<_InfoSection> _aboutSections = [
-    _InfoSection(
-      heading: 'WELCOME TO STICKMAN RUN',
-      paragraphs: [
-        'Stickman Run is a fast-paced arcade runner in which you guide a '
-            'stick figure through increasingly challenging levels packed with '
-            'obstacles, coins, and power-ups. Designed as a pick-up-and-play '
-            'experience, the game blends reflex-based platforming with a '
-            'progression system of skills, legendary abilities, daily rewards, '
-            'and a coin wallet used to upgrade your runner.',
-      ],
-    ),
-    _InfoSection(
-      heading: 'HOW TO PLAY',
-      paragraphs: [
-        'Jump over ground obstacles, crawl beneath high obstacles, and smash '
-            'obstacles when they are close. Collect coins for points, grab '
-            'shield and magnet boosts, and survive as long as you can — the '
-            'difficulty scales up the farther you run.',
-        'Controls can be switched in Settings:\n'
-            '• BUTTONS mode — on-screen JUMP, CRAWL, and SMASH buttons.\n'
-            '• GESTURES mode — swipe up to jump, swipe down to crawl, tap to smash.\n'
-            'In BUTTONS mode, open Settings → CUSTOMIZE to drag buttons to a new '
-            'spot, resize them with − / +, then tap SAVE CHANGES.',
-      ],
-    ),
-    _InfoSection(
-      heading: 'GAME FEATURES',
-      paragraphs: [
-        '• Five themed levels plus an endless mode with rotating scenes.\n'
-            '• Twelve upgradeable skills and five legendary abilities.\n'
-            '• Daily check-in streaks, daily missions, and rank progression.\n'
-            '• A coin economy for purchasing skills, legendaries, and packs.\n'
-            '• Full local customization: controls, difficulty, colors, and more.',
-      ],
-    ),
-    _InfoSection(
-      heading: 'VERSION & SUPPORT',
-      paragraphs: [
-        'This application is a standalone offline game. All progress, '
-            'settings, and purchases are stored locally on your device and are '
-            'never transmitted to any server.',
-        'For support or feedback, contact the developer at '
-            'jpaserver.admin@gmail.com.',
-      ],
-    ),
-  ];
+  _InfoSection(
+    heading: 'WELCOME TO STICKMAN RUN',
+    paragraphs: [
+      'Stickman Run is a fast-paced arcade runner in which you guide a '
+          'stick figure through increasingly challenging levels packed with '
+          'obstacles, coins, and power-ups. Designed as a pick-up-and-play '
+          'experience, the game blends reflex-based platforming with a '
+          'progression system of skills, legendary abilities, daily rewards, '
+          'and a coin wallet used to upgrade your runner.',
+    ],
+  ),
+  _InfoSection(
+    heading: 'HOW TO PLAY',
+    paragraphs: [
+      'Jump over ground obstacles, crawl beneath high obstacles, and smash '
+          'obstacles when they are close. Collect coins for points, grab '
+          'shield and magnet boosts, and survive as long as you can — the '
+          'difficulty scales up the farther you run.',
+      'Controls can be switched in Settings:\n'
+          '• BUTTONS mode — on-screen JUMP, CRAWL, and SMASH buttons.\n'
+          '• GESTURES mode — swipe up to jump, swipe down to crawl, tap to smash.\n'
+          'In BUTTONS mode, open Settings → CUSTOMIZE to drag buttons to a new '
+          'spot, resize them with − / +, then tap SAVE CHANGES.',
+    ],
+  ),
+  _InfoSection(
+    heading: 'GAME FEATURES',
+    paragraphs: [
+      '• Five themed levels plus an endless mode with rotating scenes.\n'
+          '• Twelve upgradeable skills and five legendary abilities.\n'
+          '• Daily check-in streaks, daily missions, and rank progression.\n'
+          '• A coin economy for purchasing skills, legendaries, and packs.\n'
+          '• Full local customization: controls, difficulty, colors, and more.',
+    ],
+  ),
+  _InfoSection(
+    heading: 'VERSION & SUPPORT',
+    paragraphs: [
+      'This application is a standalone offline game. All progress, '
+          'settings, and purchases are stored locally on your device and are '
+          'never transmitted to any server.',
+      'For support or feedback, contact the developer at '
+          'jpaserver.admin@gmail.com.',
+    ],
+  ),
+];
 
 /// One titled block of an info/legal page: a heading plus one or more
 /// paragraphs of body text.
@@ -396,10 +390,7 @@ class _GameInfoScreen extends StatelessWidget {
   final String title;
   final List<_InfoSection> sections;
 
-  const _GameInfoScreen({
-    required this.title,
-    required this.sections,
-  });
+  const _GameInfoScreen({required this.title, required this.sections});
 
   @override
   Widget build(BuildContext context) {
@@ -616,9 +607,7 @@ class _ButtonPlacementSection extends StatelessWidget {
           child: ElevatedButton.icon(
             icon: const Icon(Icons.tune, size: 20),
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => const ButtonCustomizeScreen(),
-              ),
+              MaterialPageRoute(builder: (_) => const ButtonCustomizeScreen()),
             ),
             label: const Text(
               'CUSTOMIZE',
@@ -719,9 +708,7 @@ class _SegmentButton<T> extends StatelessWidget {
                 ]
               : null,
           border: showLeftBorder
-              ? const Border(
-                  left: BorderSide(color: Colors.black, width: 2),
-                )
+              ? const Border(left: BorderSide(color: Colors.black, width: 2))
               : null,
         ),
         child: Text(
@@ -870,9 +857,7 @@ class _StickmanColorPicker extends StatelessWidget {
                       : null,
                 ),
                 child: Center(
-                  child: _StickmanIcon(
-                    color: _iconColorFor(color),
-                  ),
+                  child: _StickmanIcon(color: _iconColorFor(color)),
                 ),
               ),
             ),
@@ -882,7 +867,7 @@ class _StickmanColorPicker extends StatelessWidget {
   }
 }
 
-/// Tiny stickman glyph used to preview a color swatch.
+/// Tiny run-sprite preview used inside a color swatch.
 class _StickmanIcon extends StatelessWidget {
   final Color color;
 
@@ -890,61 +875,20 @@ class _StickmanIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      size: const Size(22, 26),
-      painter: _StickmanIconPainter(color: color),
+    return SizedBox(
+      width: 24,
+      height: 24,
+      child: ColorFiltered(
+        colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+        child: Image.asset(
+          'assets/sprites/stickman_run_1.png',
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.medium,
+          gaplessPlayback: true,
+        ),
+      ),
     );
   }
-}
-
-class _StickmanIconPainter extends CustomPainter {
-  final Color color;
-
-  const _StickmanIconPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
-      ..strokeCap = StrokeCap.round;
-
-    final cx = size.width / 2;
-    final bottom = size.height;
-
-    canvas.drawCircle(Offset(cx, size.height * 0.16), size.width * 0.2, paint);
-
-    final torsoY = size.height * 0.34;
-    final hipY = size.height * 0.68;
-    canvas.drawLine(Offset(cx, torsoY), Offset(cx, hipY), paint);
-
-    canvas.drawLine(
-      Offset(cx, torsoY),
-      Offset(cx - size.width * 0.42, size.height * 0.52),
-      paint,
-    );
-    canvas.drawLine(
-      Offset(cx, torsoY),
-      Offset(cx + size.width * 0.42, size.height * 0.52),
-      paint,
-    );
-
-    canvas.drawLine(
-      Offset(cx, hipY),
-      Offset(cx - size.width * 0.32, bottom),
-      paint,
-    );
-    canvas.drawLine(
-      Offset(cx, hipY),
-      Offset(cx + size.width * 0.32, bottom),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _StickmanIconPainter oldDelegate) =>
-      oldDelegate.color != color;
 }
 
 class _ArcadeResetButton extends StatelessWidget {

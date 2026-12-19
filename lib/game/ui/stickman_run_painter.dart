@@ -1175,42 +1175,21 @@ class StickmanRunPainter extends CustomPainter {
     // Center stickman on X. stickman.y is bottom.
     final cx = stickman.x;
     // Sink the figure slightly into the road so the feet visibly touch the
-    // asphalt instead of hovering from the run bounce.
+    // asphalt instead of hovering.
     final bottomY = stickman.y + h * _groundContactSinkFrac;
 
-    final effectiveColor = _effectiveStickmanColor();
-
-    final outline = Paint()
-      ..color = effectiveColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4;
-
-    final fillPaint = Paint()..color = effectiveColor;
-
-    // Run cycle.
+    // Run-cycle bob: bounce with each stride while running.
     final isRunning = snapshot.status == GameStatus.running;
     final inAirFactor = stickman.vy < -5 ? 0.45 : 1.0;
     final phase = snapshot.timeSec * 10.0;
-
-    // Realistic running body: bounce with each stride + forward lean.
     final bobAmp = effectiveH * 0.035;
     final bob = isRunning && !snapshot.crawlingActive
         ? -sin(phase).abs() * bobAmp * inAirFactor
         : 0.0;
     final bodyBottom = bottomY + bob;
-    final runLeanPx = isRunning && !snapshot.crawlingActive ? w * 0.05 : 0.0;
-
-    // Connect body to the bottom of the head circle.
-    // Pull torso up slightly so the head circle visually touches the body (no gap).
-    // Put the torso start exactly where the head circle ends.
-    final headCenterY = bodyBottom - effectiveH * 0.88;
-    // Torso starts where the head circle ends; keep this in sync with the
-    // head radius below so the smaller head still connects to the body.
-    final torsoTop = headCenterY + effectiveH * 0.075;
-    final hipY = bodyBottom - effectiveH * 0.42;
 
     // --- Smash punch animation ---
-    // Progress across the 0.18s smash window (0 = start, 1 = done).
+    // Progress across the smash window (0 = start, 1 = done).
     final smashActive = snapshot.smashActive;
     final smashProgress = smashActive
         ? (1 - snapshot.smashRemainingSec / _smashWindowSec).clamp(0.0, 1.0)
@@ -1223,280 +1202,111 @@ class StickmanRunPainter extends CustomPainter {
               : ((1 - smashProgress) / 0.65).clamp(0.0, 1.0))
         : 0.0;
 
-    // Body leans into the punch (smash) and tilts into the run.
-    final bodyCx = cx + punchExtend * w * 0.10;
-    final shoulderX = bodyCx + runLeanPx * 0.5;
-    final hipX = bodyCx - runLeanPx * 0.5;
-
-    // Run-frame sprite cycle: when the 6 run sprites are loaded and the
-    // stickman is mid-run, the sprite sheet replaces the hand-drawn body.
-    // During a crawl the same cycle keeps playing but is drawn at the
-    // shrunk crawl height so the runner visibly ducks under obstacles. The
-    // smash punch keeps its impact effects overlaid on the sprite, and
-    // power-up auras/badges still draw on top afterwards.
+    // Sprites only: the 8-frame punch sequence replaces the run cycle during a
+    // smash, the 12-frame slide sequence plays during a crawl, and the 6-frame
+    // run cycle plays otherwise. Nothing is hand-drawn as a fallback.
     final runFrame = _currentRunFrame();
-    // During a smash the 8-frame punch sequence replaces the run cycle; when
-    // the attack sprites aren't loaded yet it falls back to the run sprite
-    // with the procedural fist on top. During a crawl the 12-frame slide
-    // sequence plays instead (crouch start -> low sprint -> rise back up).
     final attackFrame = _currentAttackFrame();
     final crawlFrame = _currentCrawlFrame();
-    // Show the sprite in every state (ready lobby, running, game over,
-    // level complete) once frames are loaded — the hand-drawn procedural
-    // body is only a fallback while sprites are still decoding.
-    final showSprite = true;
-    final useSprite =
-        (attackFrame ?? crawlFrame ?? runFrame) != null && showSprite;
 
-    // Power-up aura/badge anchor: for the sprite body this follows the
-    // sprite's actual head position (the sprite is drawn smaller than the
-    // full stickman height, so the procedural head center would float above
-    // the visible figure).
     final double auraCenterX;
     final double auraHeadY;
-    if (useSprite) {
-      if (crawlFrame != null) {
-        // The slide sprite's ducked head sits lower than the run sprite's;
-        // hover the aura just above it.
-        auraCenterX = cx;
-        auraHeadY = bodyBottom - h * 0.65;
-      } else {
-        final drawH = effectiveH * _runSpriteScale;
-        auraCenterX = cx;
-        auraHeadY = bodyBottom - drawH + drawH * 0.14;
-      }
+    if (crawlFrame != null) {
+      // The slide sprite's ducked head sits lower than the run sprite's;
+      // hover the aura just above it.
+      auraCenterX = cx;
+      auraHeadY = bodyBottom - h * 0.65;
     } else {
-      auraCenterX = shoulderX;
-      auraHeadY = headCenterY;
+      final drawH = effectiveH * _runSpriteScale;
+      auraCenterX = cx;
+      auraHeadY = bodyBottom - drawH + drawH * 0.14;
     }
 
-    if (useSprite) {
-      if (attackFrame != null) {
-        _drawAttackFrameSprite(
-          canvas,
-          attackFrame,
-          cx: cx,
-          bottomY: bodyBottom,
-          // Use the full (upright) body height, not the crawl-shrunk
-          // effectiveH. Otherwise attacking right after a crawl (while the
-          // 0.8s crawl window is still active) renders the attack sprite at
-          // the crouched height and the stickman appears small.
-          h: h,
-        );
-
-        // Smash punch feedback on top of the punch sprite: the lead fist
-        // tracks the sprite's drawn fist (in front of the body at chest
-        // height) so the streak trail + impact burst still sell the strike.
-        // It only activates once the arm is visibly extended, so the trail
-        // doesn't clash with the chambered stance/wind-up poses.
-        if (smashActive && punchExtend > 0.35) {
-          final drawH = h * _attackSpriteScale;
-          final reach = drawH * (0.18 + punchExtend * 0.45);
-          final fistY = bodyBottom - drawH * 0.47;
-          final leadFist = Offset(cx + reach, fistY);
-          _punchFist = leadFist;
-          _punchStrength = punchExtend;
-          if (punchExtend > 0.55) {
-            _drawImpactBurst(
-              canvas,
-              center: leadFist,
-              size: min(w, effectiveH) * (0.45 + punchExtend * 0.55),
-              strength: (punchExtend - 0.55) / 0.45,
-            );
-          }
-        } else {
-          _punchFist = null;
-          _punchStrength = 0;
-        }
-      } else if (crawlFrame != null) {
-        // 12-frame slide sequence: crouch start -> low sprint -> rise back
-        // to the running posture as the crawl ends.
-        _drawCrawlFrameSprite(
-          canvas,
-          crawlFrame,
-          cx: cx,
-          bottomY: bodyBottom,
-          h: h,
-        );
-        _punchFist = null;
-        _punchStrength = 0;
-      } else {
-        _drawRunFrameSprite(
-          canvas,
-          runFrame!,
-          cx: cx,
-          bottomY: bodyBottom,
-          h: effectiveH,
-        );
-
-        // Smash punch feedback on the sprite body: the lead fist sits in front
-        // of the figure at shoulder height so the streak trail + impact burst
-        // still sell the strike.
-        if (smashActive) {
-          final drawH = effectiveH * _runSpriteScale;
-          final reach = w * (0.45 + punchExtend * 0.75);
-          final fistY = bodyBottom - drawH + drawH * 0.30;
-          final leadFist = Offset(cx + reach, fistY);
-          _punchFist = leadFist;
-          _punchStrength = punchExtend;
-          if (punchExtend > 0.55) {
-            _drawImpactBurst(
-              canvas,
-              center: leadFist,
-              size: min(w, effectiveH) * (0.45 + punchExtend * 0.55),
-              strength: (punchExtend - 0.55) / 0.45,
-            );
-          }
-        } else {
-          _punchFist = null;
-          _punchStrength = 0;
-        }
-      }
-    } else {
-      // Head.
-      canvas.drawCircle(
-        Offset(shoulderX, headCenterY),
-        effectiveH * 0.075,
-        fillPaint,
+    if (attackFrame != null) {
+      _drawAttackFrameSprite(
+        canvas,
+        attackFrame,
+        cx: cx,
+        bottomY: bodyBottom,
+        // Use the full (upright) body height, not the crawl-shrunk
+        // effectiveH. Otherwise attacking right after a crawl (while the
+        // 0.8s crawl window is still active) renders the attack sprite at
+        // the crouched height and the stickman appears small.
+        h: h,
       );
 
-      // Body: torso tilts forward while running.
-      canvas.drawLine(Offset(shoulderX, torsoTop), Offset(hipX, hipY), outline);
-
-      // --- Arms (2 segments) — boxing guard: both fists up & forward,
-      // elbows bent and tucked. Sized relative to the smaller of width/height
-      // so the arms stay balanced with the body.
-      final shoulderY = torsoTop;
-      final s = min(w, effectiveH) * 0.5;
-
-      // Small forward bob so the guard feels alive while running.
-      final guardBob = isRunning ? sin(phase) * s * 0.02 : 0.0;
-
-      if (smashActive) {
-        // Cinematic cross punch: rear fist chambers, lead fist drives forward.
-        final reach = w * (0.45 + punchExtend * 0.75);
-        final raise = s * (0.04 - punchExtend * 0.10);
-
-        final leadElbow = Offset(bodyCx + w * 0.02, shoulderY + s * 0.24);
-        final leadFist = Offset(bodyCx + reach, shoulderY + s * 0.04 + raise);
-        final rearElbow = Offset(bodyCx - w * 0.06, shoulderY + s * 0.28);
-        final rearFist = Offset(bodyCx + w * 0.12, shoulderY + s * 0.16);
-
-        canvas.drawLine(Offset(shoulderX, shoulderY), leadElbow, outline);
-        canvas.drawLine(leadElbow, leadFist, outline);
-        canvas.drawLine(Offset(shoulderX, shoulderY), rearElbow, outline);
-        canvas.drawLine(rearElbow, rearFist, outline);
-
-        // Glove: filled circle at the striking fist.
-        canvas.drawCircle(leadFist, s * (0.10 + punchExtend * 0.04), fillPaint);
-
-        // Impact burst when the fist is fully extended.
+      // Smash punch feedback on top of the punch sprite: the lead fist
+      // tracks the sprite's drawn fist (in front of the body at chest
+      // height) so the streak trail + impact burst still sell the strike.
+      // It only activates once the arm is visibly extended, so the trail
+      // doesn't clash with the chambered stance/wind-up poses.
+      if (smashActive && punchExtend > 0.35) {
+        final drawH = h * _attackSpriteScale;
+        final reach = drawH * (0.18 + punchExtend * 0.45);
+        final fistY = bodyBottom - drawH * 0.47;
+        final leadFist = Offset(cx + reach, fistY);
+        _punchFist = leadFist;
+        _punchStrength = punchExtend;
         if (punchExtend > 0.55) {
           _drawImpactBurst(
             canvas,
             center: leadFist,
-            size: s * (0.7 + punchExtend * 0.9),
+            size: min(w, effectiveH) * (0.45 + punchExtend * 0.55),
             strength: (punchExtend - 0.55) / 0.45,
           );
         }
-
-        // Expose fist position so the streak trail can follow it.
-        _punchFist = leadFist;
-        _punchStrength = punchExtend;
       } else {
-        final rearElbow = Offset(cx - w * 0.03, shoulderY + s * 0.26);
-        final leadElbow = Offset(cx + w * 0.08, shoulderY + s * 0.20);
-        final rearFist = Offset(cx + w * 0.18, shoulderY + s * 0.12 + guardBob);
-        final leadFist = Offset(cx + w * 0.32, shoulderY + s * 0.04 - guardBob);
-
-        canvas.drawLine(Offset(shoulderX, shoulderY), rearElbow, outline);
-        canvas.drawLine(rearElbow, rearFist, outline);
-        canvas.drawLine(Offset(shoulderX, shoulderY), leadElbow, outline);
-        canvas.drawLine(leadElbow, leadFist, outline);
-
         _punchFist = null;
         _punchStrength = 0;
       }
+    } else if (crawlFrame != null) {
+      // 12-frame slide sequence: crouch start -> low sprint -> rise back
+      // to the running posture as the crawl ends.
+      _drawCrawlFrameSprite(
+        canvas,
+        crawlFrame,
+        cx: cx,
+        bottomY: bodyBottom,
+        h: h,
+      );
+      _punchFist = null;
+      _punchStrength = 0;
+    } else if (runFrame != null) {
+      _drawRunFrameSprite(
+        canvas,
+        runFrame,
+        cx: cx,
+        bottomY: bodyBottom,
+        h: effectiveH,
+      );
 
-      // --- Legs — human running gait (2 segments + 2-bone IK) ---
-      final hip = Offset(hipX, hipY);
-
-      if (isRunning && !snapshot.crawlingActive) {
-        final thighLen = effectiveH * 0.21;
-        final shinLen = effectiveH * 0.22;
-        final maxReach = thighLen + shinLen - 1.0;
-        final strideLen = w * 0.14;
-        final maxLift = effectiveH * 0.13;
-
-        // Foot follows a triangle wave: lifts and reaches forward in a straight
-        // line (piston-like), so the runner moves straight ahead with the foot
-        // planted behind and the other planted in front.
-        Offset footFor(double p) {
-          final cycle = (p / pi) % 2.0;
-          final tri = cycle < 1.0 ? cycle : 2.0 - cycle;
-          final lift = tri * maxLift;
-          // Reach forward while lifted, back behind the hip while planted.
-          final fwd = (tri - 0.5) * 2.0;
-          final fx = hip.dx + strideLen * fwd;
-          return Offset(fx, bottomY - lift);
-        }
-
-        // Solve the knee so thigh+shin reach hip -> foot, bending the knee
-        // up/forward like a real runner.
-        Offset kneeFor(Offset foot) {
-          final dx = foot.dx - hip.dx;
-          final dy = foot.dy - hip.dy;
-          final rawD = sqrt(dx * dx + dy * dy);
-          // Pull the foot within the leg's reach so the shin never stretches.
-          final scale = rawD > 1.0 ? min(1.0, maxReach / rawD) : 1.0;
-          final fx = hip.dx + dx * scale;
-          final fy = hip.dy + dy * scale;
-          final d2 =
-              (fx - hip.dx) * (fx - hip.dx) + (fy - hip.dy) * (fy - hip.dy);
-          final D = max(1.0, sqrt(d2));
-          final cosA =
-              ((thighLen * thighLen + D * D - shinLen * shinLen) /
-                      (2 * thighLen * D))
-                  .clamp(-1.0, 1.0);
-          final a = acos(cosA);
-          final base = atan2(fy - hip.dy, fx - hip.dx);
-          final knee1 = Offset(
-            hip.dx + thighLen * cos(base + a),
-            hip.dy + thighLen * sin(base + a),
+      // Smash punch feedback on the sprite body: the lead fist sits in front
+      // of the figure at shoulder height so the streak trail + impact burst
+      // still sell the strike.
+      if (smashActive) {
+        final drawH = effectiveH * _runSpriteScale;
+        final reach = w * (0.45 + punchExtend * 0.75);
+        final fistY = bodyBottom - drawH + drawH * 0.30;
+        final leadFist = Offset(cx + reach, fistY);
+        _punchFist = leadFist;
+        _punchStrength = punchExtend;
+        if (punchExtend > 0.55) {
+          _drawImpactBurst(
+            canvas,
+            center: leadFist,
+            size: min(w, effectiveH) * (0.45 + punchExtend * 0.55),
+            strength: (punchExtend - 0.55) / 0.45,
           );
-          final knee2 = Offset(
-            hip.dx + thighLen * cos(base - a),
-            hip.dy + thighLen * sin(base - a),
-          );
-          // Pick the knee that points up/forward (reads as a bent running knee).
-          return knee1.dy <= knee2.dy ? knee1 : knee2;
         }
-
-        final leftFoot = footFor(phase);
-        final rightFoot = footFor(phase + pi);
-        final leftKnee = kneeFor(leftFoot);
-        final rightKnee = kneeFor(rightFoot);
-
-        canvas.drawLine(hip, leftKnee, outline);
-        canvas.drawLine(leftKnee, leftFoot, outline);
-        canvas.drawLine(hip, rightKnee, outline);
-        canvas.drawLine(rightKnee, rightFoot, outline);
-      } else if (snapshot.crawlingActive) {
-        // Crawl: short, bent legs tucked under the body.
-        final leftKnee = Offset(hip.dx - w * 0.12, hipY + effectiveH * 0.14);
-        final leftFoot = Offset(hip.dx - w * 0.22, bottomY);
-        final rightKnee = Offset(hip.dx + w * 0.12, hipY + effectiveH * 0.14);
-        final rightFoot = Offset(hip.dx + w * 0.22, bottomY);
-
-        canvas.drawLine(hip, leftKnee, outline);
-        canvas.drawLine(leftKnee, leftFoot, outline);
-        canvas.drawLine(hip, rightKnee, outline);
-        canvas.drawLine(rightKnee, rightFoot, outline);
       } else {
-        // Standing: two straight legs slightly apart.
-        canvas.drawLine(hip, Offset(hip.dx - w * 0.12, bottomY), outline);
-        canvas.drawLine(hip, Offset(hip.dx + w * 0.12, bottomY), outline);
+        _punchFist = null;
+        _punchStrength = 0;
       }
+    } else {
+      // Sprites are still decoding: draw no fallback body.
+      _punchFist = null;
+      _punchStrength = 0;
+      return;
     }
 
     // Power-up auras + countdown badges around the stickman.
@@ -1571,7 +1381,7 @@ class StickmanRunPainter extends CustomPainter {
   }
 
   /// Run-cycle sprite for the current gait phase, or null when the run frames
-  /// aren't loaded yet (the painter then keeps the hand-drawn body). The run
+  /// aren't loaded yet (the painter then draws no body). The run
   /// cycle advances 6 frames per full stride (2π of [snapshot.timeSec] phase,
   /// matching the procedural legs' foot swap at [pi]).
   ui.Image? _currentRunFrame() {
@@ -1777,7 +1587,7 @@ class StickmanRunPainter extends CustomPainter {
         final dist = ((current - ghostX) / trailLen).clamp(0.0, 1.0);
         final alpha = 0.34 * (1 - dist) * (1 - tp * 0.4);
         if (alpha <= 0.01) continue;
-        _drawStickmanGhost(canvas, ghostX, bodyCenterY, alpha, h, w);
+        _drawStickmanGhost(canvas, ghostX, bodyCenterY, alpha, h);
       }
     }
 
@@ -1789,112 +1599,41 @@ class StickmanRunPainter extends CustomPainter {
     canvas.drawCircle(Offset(to, bodyCenterY), h * (0.18 + tp * 0.4), impact);
   }
 
-  /// A simple fading outline of the stickman body used as a teleport ghost.
+  /// A fading sprite silhouette of the stickman used as a teleport ghost.
   void _drawStickmanGhost(
     Canvas canvas,
     double cx,
     double cy,
     double alpha,
     double h,
-    double w,
   ) {
-    final paint = Paint()
-      ..color = _effectiveStickmanColor().withValues(alpha: alpha)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    _drawFlyingPose(
-      canvas,
-      cx: cx,
-      cy: cy,
-      w: w,
-      h: h,
-      paint: paint,
-      phase: snapshot.timeSec * 14,
-      strength: 0.6,
+    final image =
+        _currentRunFrame() ?? sprites['assets/sprites/stickman_run_1.png'];
+    if (image == null) return;
+    final src = Rect.fromLTWH(
+      0,
+      0,
+      image.width.toDouble(),
+      image.height.toDouble(),
     );
-  }
-
-  /// Shared articulated "sprint leap" pose used for both the flying body and
-  /// its afterimage ghosts: real hip/knee elbow/fist joints with a mid-stride
-  /// tucked lead leg, extended trailing leg, and pumping arms. [phase] drives
-  /// a subtle limb pumping cycle so the figure looks alive mid-air.
-  void _drawFlyingPose(
-    Canvas canvas, {
-    required double cx,
-    required double cy,
-    required double w,
-    required double h,
-    required Paint paint,
-    required double phase,
-    required double strength,
-  }) {
-    // Body proportions matched to the running stickman.
-    final s = min(w, h) * 0.5;
-    final headR = h * 0.09 * strength + h * 0.03 * (1 - strength);
-    final limb = s * (0.55 + 0.25 * strength); // ~thigh/shin length
-    final armL = s * (0.5 + 0.2 * strength);
-
-    // Lean the whole figure forward (into the strike direction →).
-    final lean = h * 0.08;
-    final headP = Offset(cx + s * 0.42, cy - h * 0.16);
-    final shoulder = Offset(cx + s * 0.15, cy - h * 0.06);
-    final hip = Offset(cx - s * 0.28 + lean, cy + h * 0.06);
-
-    // Head leads the way forward.
-    canvas.drawCircle(headP, headR, paint);
-
-    // Torso: slight arch from shoulder down to hip.
-    final torso = Path()
-      ..moveTo(shoulder.dx, shoulder.dy)
-      ..quadraticBezierTo(
-        (shoulder.dx + hip.dx) / 2,
-        shoulder.dy - h * 0.01,
-        hip.dx,
-        hip.dy,
-      );
-    canvas.drawPath(torso, paint);
-
-    // Limb pump: sweep amplitude from the blink progress (best at mid-flight).
-    final swing = sin(phase) * s * 0.18 * strength;
-
-    // --- Leading leg: tucked knee-up (mid-stride) ---
-    final leadKnee = Offset(hip.dx + limb * 0.45, hip.dy - limb * 0.5 + swing);
-    final leadFoot = Offset(hip.dx + limb * 0.78, cy + h * 0.16 - h * 0.06);
-    canvas.drawLine(hip, leadKnee, paint);
-    canvas.drawLine(leadKnee, leadFoot, paint);
-
-    // --- Trailing leg: extended straight back ---
-    final trailKnee = Offset(
-      hip.dx - limb * 0.62,
-      hip.dy - limb * 0.28 - swing * 0.6,
+    final drawH = h * _runSpriteScale;
+    final drawW = drawH * _runSpriteWidthFactor;
+    final dst = Rect.fromCenter(
+      center: Offset(cx, cy),
+      width: drawW,
+      height: drawH,
     );
-    final trailFoot = Offset(
-      hip.dx - limb * 1.15,
-      hip.dy + h * 0.02 - h * 0.08,
+    canvas.drawImageRect(
+      image,
+      src,
+      dst,
+      Paint()
+        ..filterQuality = FilterQuality.medium
+        ..colorFilter = ColorFilter.mode(
+          _effectiveStickmanColor().withValues(alpha: alpha),
+          BlendMode.srcIn,
+        ),
     );
-    canvas.drawLine(hip, trailKnee, paint);
-    canvas.drawLine(trailKnee, trailFoot, paint);
-
-    // --- Leading arm: extended toward the strike (fist reaches out) ---
-    final leadElbow = Offset(
-      shoulder.dx + armL * 0.7,
-      shoulder.dy + h * 0.02 + swing * 0.4,
-    );
-    final leadFist = Offset(shoulder.dx + armL * 1.4, shoulder.dy - h * 0.02);
-    canvas.drawLine(shoulder, leadElbow, paint);
-    canvas.drawLine(leadElbow, leadFist, paint);
-    canvas.drawCircle(leadFist, s * 0.09 * strength + h * 0.02, paint);
-
-    // --- Trailing arm: chambered/pumped back ---
-    final trailElbow = Offset(
-      shoulder.dx - armL * 0.55,
-      shoulder.dy + h * 0.02 - h * 0.02,
-    );
-    final trailFist = Offset(shoulder.dx - armL, shoulder.dy + h * 0.1);
-    canvas.drawLine(shoulder, trailElbow, paint);
-    canvas.drawLine(trailElbow, trailFist, paint);
   }
 
   /// Impact starburst drawn at the striking fist.
@@ -2096,78 +1835,7 @@ class StickmanRunPainter extends CustomPainter {
   }
 
   void _drawObstacle(Canvas canvas, Obstacle o) {
-    final outline = Paint()
-      ..color = _outlineColor()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4;
-
-    final fill = Paint()..color = _obstacleFill(o.type);
-
-    final x1 = o.x;
-    final y1 = o.y;
-    final x2 = o.x + o.width;
-    final y2 = o.y + o.height;
-
-    if (_drawSprite(canvas, o)) return;
-
-    if (o.rotation != 0) {
-      canvas.save();
-      canvas.translate((x1 + x2) / 2, (y1 + y2) / 2);
-      canvas.rotate(o.rotation);
-      canvas.translate(-((x1 + x2) / 2), -((y1 + y2) / 2));
-
-      // Draw as rect in rotated space.
-      canvas.drawRect(Rect.fromLTRB(x1, y1, x2, y2), fill);
-      canvas.drawRect(Rect.fromLTRB(x1, y1, x2, y2), outline);
-
-      canvas.restore();
-      return;
-    }
-
-    switch (o.type) {
-      case ObstacleType.spike:
-        _drawSpike(canvas, o, fill, outline);
-        return;
-      case ObstacleType.cactus:
-        _drawCactus(canvas, o, fill, outline);
-        return;
-      case ObstacleType.stalagmite:
-        _drawStalagmite(canvas, o, fill, outline);
-        return;
-      case ObstacleType.rollingRock:
-        canvas.drawOval(Rect.fromLTRB(x1, y1, x2, y2), fill);
-        canvas.drawOval(Rect.fromLTRB(x1, y1, x2, y2), outline);
-        return;
-      case ObstacleType.drone:
-        _drawDrone(canvas, o, fill, outline);
-        return;
-      case ObstacleType.laser:
-        canvas.drawRect(Rect.fromLTRB(x1, y1, x2, y2), fill);
-        canvas.drawRect(Rect.fromLTRB(x1, y1, x2, y2), outline);
-        // Teeth lines.
-        final teeth = Paint()
-          ..color = Colors.white
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2;
-        for (int i = 0; i < 5; i++) {
-          final px = x1 + (o.width * (i + 0.5) / 5);
-          canvas.drawLine(Offset(px, y1), Offset(px + 6, y2), teeth);
-        }
-        return;
-      case ObstacleType.bat:
-        _drawBat(canvas, o, fill, outline);
-        return;
-      case ObstacleType.fireJet:
-        _drawFireJet(canvas, o, fill, outline);
-        return;
-      case ObstacleType.fireball:
-        canvas.drawOval(Rect.fromLTRB(x1, y1, x2, y2), fill);
-        canvas.drawOval(Rect.fromLTRB(x1, y1, x2, y2), outline);
-        return;
-      case ObstacleType.pendulumMine:
-        _drawPendulumMine(canvas, o, fill, outline);
-        return;
-    }
+    _drawSprite(canvas, o);
   }
 
   /// Asset path for an obstacle type's sprite, or null if it has none.
@@ -2205,13 +1873,12 @@ class StickmanRunPainter extends CustomPainter {
       type == ObstacleType.stalagmite ||
       type == ObstacleType.rollingRock;
 
-  /// Draws the obstacle's sprite if one is loaded. Returns false when there is
-  /// no sprite so the caller falls back to the hand-drawn shape.
-  bool _drawSprite(Canvas canvas, Obstacle o) {
+  /// Draws the obstacle's sprite. Does nothing while its sprite is loading.
+  void _drawSprite(Canvas canvas, Obstacle o) {
     final asset = _spriteAssetFor(o.type);
-    if (asset == null) return false;
+    if (asset == null) return;
     final image = sprites[asset];
-    if (image == null) return false;
+    if (image == null) return;
 
     final src = Rect.fromLTWH(
       0,
@@ -2282,7 +1949,6 @@ class StickmanRunPainter extends CustomPainter {
         ..color = Colors.white.withValues(alpha: 0.85),
     );
     canvas.restore();
-    return true;
   }
 
   Color _flutterColor(int argb) => Color(argb);
@@ -2296,223 +1962,6 @@ class StickmanRunPainter extends CustomPainter {
     return luminance > 0.65 ? Colors.black : stickmanColor;
   }
 
-  /// Obstacle outline color. High-contrast mode swaps the usual black
-  /// outlines for white so obstacles pop against any background.
-  Color _outlineColor() => highContrast ? Colors.white : Colors.black;
-
-  void _drawSpike(Canvas canvas, Obstacle o, Paint fill, Paint outline) {
-    final x1 = o.x;
-    final y1 = o.y;
-    final x2 = o.x + o.width;
-    final y2 = o.y + o.height;
-
-    final tip = Offset((x1 + x2) / 2, y1);
-    final left = Offset(x1, y2);
-    final right = Offset(x2, y2);
-
-    final path = Path()
-      ..moveTo(left.dx, left.dy)
-      ..lineTo(tip.dx, tip.dy)
-      ..lineTo(right.dx, right.dy)
-      ..close();
-
-    canvas.drawPath(path, fill);
-    canvas.drawPath(path, outline);
-
-    // small base line
-    canvas.drawLine(Offset(x1, y2), Offset(x2, y2), outline);
-  }
-
-  void _drawCactus(Canvas canvas, Obstacle o, Paint fill, Paint outline) {
-    final x1 = o.x;
-    final y1 = o.y;
-    final x2 = o.x + o.width;
-    final y2 = o.y + o.height;
-
-    final body = RRect.fromRectAndRadius(
-      Rect.fromLTRB(x1, y1, x2, y2),
-      const Radius.circular(10),
-    );
-
-    canvas.drawRRect(body, fill);
-    canvas.drawRRect(body, outline);
-
-    // arms
-    final armPaint = Paint()
-      ..color = fill.color
-      ..style = PaintingStyle.fill;
-
-    final armOutline = Paint()
-      ..color = _outlineColor()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4;
-
-    final midY = y1 + (y2 - y1) * 0.45;
-    final armLen = o.width * 0.55;
-
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(x1 - armLen * 0.6, midY, armLen, o.height * 0.25),
-        const Radius.circular(8),
-      ),
-      armPaint,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(x1 - armLen * 0.6, midY, armLen, o.height * 0.25),
-        const Radius.circular(8),
-      ),
-      armOutline,
-    );
-
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(x2 - armLen * 0.4, midY, armLen, o.height * 0.25),
-        const Radius.circular(8),
-      ),
-      armPaint,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(x2 - armLen * 0.4, midY, armLen, o.height * 0.25),
-        const Radius.circular(8),
-      ),
-      armOutline,
-    );
-  }
-
-  void _drawStalagmite(Canvas canvas, Obstacle o, Paint fill, Paint outline) {
-    final x1 = o.x;
-    final y1 = o.y;
-    final x2 = o.x + o.width;
-    final y2 = o.y + o.height;
-
-    final path = Path()
-      ..moveTo(x1, y2)
-      ..lineTo((x1 + x2) / 2, y1)
-      ..lineTo(x2, y2)
-      ..close();
-
-    canvas.drawPath(path, fill);
-    canvas.drawPath(path, outline);
-
-    // little cracks
-    final crack = Paint()
-      ..color = _outlineColor()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3;
-    canvas.drawLine(
-      Offset((x1 + x2) / 2, y1 + 8),
-      Offset((x1 + x2) / 2, y2 - 10),
-      crack,
-    );
-  }
-
-  void _drawDrone(Canvas canvas, Obstacle o, Paint fill, Paint outline) {
-    final x1 = o.x;
-    final y1 = o.y;
-    final x2 = o.x + o.width;
-    final y2 = o.y + o.height;
-
-    final body = Rect.fromLTRB(x1, y1, x2, y2);
-    canvas.drawOval(body, fill);
-    canvas.drawOval(body, outline);
-
-    final eyePaint = Paint()
-      ..color = Colors.black
-      ..style = PaintingStyle.fill;
-
-    final eyeY = y1 + (o.height * 0.42);
-    final eyeW = o.width * 0.18;
-    canvas.drawRect(
-      Rect.fromLTWH(x1 + o.width * 0.28, eyeY, eyeW, 6),
-      eyePaint,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(x1 + o.width * 0.56, eyeY, eyeW, 6),
-      eyePaint,
-    );
-  }
-
-  void _drawBat(Canvas canvas, Obstacle o, Paint fill, Paint outline) {
-    // A simple “W” wing shape.
-    final x1 = o.x;
-    final y1 = o.y;
-    final x2 = o.x + o.width;
-    final y2 = o.y + o.height;
-
-    final midX = (x1 + x2) / 2;
-    final path = Path()
-      ..moveTo(x1, y2)
-      ..quadraticBezierTo(
-        x1 + o.width * 0.22,
-        y1 + o.height * 0.35,
-        midX,
-        y1 + 2,
-      )
-      ..quadraticBezierTo(x1 + o.width * 0.78, y1 + o.height * 0.35, x2, y2)
-      ..close();
-
-    canvas.drawPath(path, fill);
-    canvas.drawPath(path, outline);
-
-    // Tail hook
-    final hook = Paint()
-      ..color = _outlineColor()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4;
-    canvas.drawLine(Offset(midX, y2), Offset(midX, y2 + 10), hook);
-  }
-
-  void _drawFireJet(Canvas canvas, Obstacle o, Paint fill, Paint outline) {
-    final x1 = o.x;
-    final y1 = o.y;
-    final x2 = o.x + o.width;
-    final y2 = o.y + o.height;
-
-    canvas.drawRect(Rect.fromLTRB(x1, y1, x2, y2), fill);
-    canvas.drawRect(Rect.fromLTRB(x1, y1, x2, y2), outline);
-
-    // Flame teeth
-    final flamePaint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3;
-
-    for (int i = 0; i < 6; i++) {
-      final px = x1 + (o.width * (i + 0.5) / 6);
-      canvas.drawLine(Offset(px, y1 + 3), Offset(px + 7, y2 - 2), flamePaint);
-    }
-  }
-
-  void _drawPendulumMine(Canvas canvas, Obstacle o, Paint fill, Paint outline) {
-    final x1 = o.x;
-    final y1 = o.y;
-    final x2 = o.x + o.width;
-    final y2 = o.y + o.height;
-
-    final topAnchor = Offset((x1 + x2) / 2, y1 - 38);
-    final center = Offset((x1 + x2) / 2, (y1 + y2) / 2);
-
-    final rope = Paint()
-      ..color = _outlineColor()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4;
-
-    canvas.drawLine(topAnchor, center, rope);
-
-    // Mine body
-    canvas.drawOval(Rect.fromLTRB(x1, y1, x2, y2), fill);
-    canvas.drawOval(Rect.fromLTRB(x1, y1, x2, y2), outline);
-
-    // Spikes
-    final spikePaint = Paint()
-      ..color = _outlineColor()
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(Offset(center.dx - 6, center.dy), 3.5, spikePaint);
-    canvas.drawCircle(Offset(center.dx + 6, center.dy), 3.5, spikePaint);
-  }
-
   void _drawCoin(Canvas canvas, Coin c) {
     final phase = c.phase;
     final bob = sin(phase) * 2.0;
@@ -2520,32 +1969,8 @@ class StickmanRunPainter extends CustomPainter {
     final r = c.radius;
 
     final sprite = sprites['assets/sprites/coin.png'];
-    if (sprite != null) {
-      _drawSpriteCentered(canvas, sprite, center: center, size: r * 1.8);
-    } else {
-      // Hand-drawn fallback while the sprite is still loading.
-      final fill = Paint()..color = const Color.fromARGB(255, 255, 191, 0);
-      final outline = Paint()
-        ..color = Colors.black
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3;
-
-      canvas.drawCircle(center, r, fill);
-      canvas.drawCircle(center, r, outline);
-
-      final shine = Paint()
-        ..color = Colors.white.withOpacity(0.8)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2;
-
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: r),
-        pi * 0.1,
-        pi * 0.3,
-        false,
-        shine,
-      );
-    }
+    if (sprite == null) return;
+    _drawSpriteCentered(canvas, sprite, center: center, size: r * 1.8);
 
     // Sparkle glint: a flickering 4-point twinkle over the coin.
     _drawSparkleGlint(canvas, center: center, phase: phase, scale: r);
@@ -2647,39 +2072,6 @@ class StickmanRunPainter extends CustomPainter {
           center: Offset(cx, cy),
           size: s * 1.0,
         );
-      } else {
-        // Hand-drawn fallback while the sprite is still loading.
-        final r = s * 0.5;
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(cx - r, cy - r, s, s),
-            const Radius.circular(14),
-          ),
-          fill,
-        );
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(cx - r, cy - r, s, s),
-            const Radius.circular(14),
-          ),
-          outline,
-        );
-
-        final bolt = Paint()
-          ..color = Colors.white
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 5;
-
-        canvas.drawLine(
-          Offset(cx, cy - s * 0.15),
-          Offset(cx + s * 0.18, cy + s * 0.2),
-          bolt,
-        );
-        canvas.drawLine(
-          Offset(cx - s * 0.02, cy - s * 0.05),
-          Offset(cx + s * 0.22, cy - s * 0.05),
-          bolt,
-        );
       }
       _drawSparkleGlint(
         canvas,
@@ -2707,39 +2099,6 @@ class StickmanRunPainter extends CustomPainter {
       );
       return;
     }
-
-    // Hand-drawn fallback: diamond with bars.
-    final half = s * 0.5;
-    final path = Path()
-      ..moveTo(cx, cy - half)
-      ..lineTo(cx + half, cy)
-      ..lineTo(cx, cy + half)
-      ..lineTo(cx - half, cy)
-      ..close();
-
-    canvas.drawPath(path, fill);
-    canvas.drawPath(path, outline);
-
-    final bar = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4;
-    canvas.drawLine(
-      Offset(cx, cy - half * 0.65),
-      Offset(cx, cy + half * 0.65),
-      bar,
-    );
-    canvas.drawLine(
-      Offset(cx - half * 0.35, cy),
-      Offset(cx + half * 0.35, cy),
-      bar,
-    );
-    _drawSparkleGlint(
-      canvas,
-      center: Offset(cx, cy),
-      phase: p.phase,
-      scale: s * 0.5,
-    );
   }
 
   /// Draws a classic heart shape centered at [center] with the given radius.
@@ -2994,36 +2353,8 @@ class StickmanRunPainter extends CustomPainter {
     required double radius,
   }) {
     final sprite = sprites['assets/sprites/coin.png'];
-    if (sprite != null) {
-      _drawSpriteCentered(canvas, sprite, center: center, size: radius * 2.4);
-      return;
-    }
-    canvas.drawCircle(center, radius, Paint()..color = const Color(0xFFFFBF00));
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..color = const Color(0xFF9A6A00)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-    // Dollar glyph at the center, matching monetization_on.
-    final glyphPainter = TextPainter(
-      text: const TextSpan(
-        text: '\$',
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w900,
-          color: Color(0xFF9A6A00),
-          height: 1,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    glyphPainter.paint(
-      canvas,
-      center - Offset(glyphPainter.width / 2, glyphPainter.height / 2),
-    );
+    if (sprite == null) return;
+    _drawSpriteCentered(canvas, sprite, center: center, size: radius * 2.4);
   }
 
   double _stickmanWidthPx() => max(32.0, width * 0.12);
@@ -3364,8 +2695,8 @@ class StickmanRunPainter extends CustomPainter {
   }
 
   /// Draws the ROAD SWEEP fire rain: fireballs tumbling down from the sky with
-  /// a blazing flame trail, using the fireball obstacle sprite (or a hand-drawn
-  /// fallback). Explosions on impact are drawn by [_drawSweepShockwaves].
+  /// a blazing flame trail, using the fireball obstacle sprite. Explosions on
+  /// impact are drawn by [_drawSweepShockwaves].
   void _drawSweepFireballs(Canvas canvas) {
     final balls = snapshot.sweepFireballs;
     if (balls.isEmpty) return;
@@ -3429,24 +2760,6 @@ class StickmanRunPainter extends CustomPainter {
           Paint()..filterQuality = FilterQuality.low,
         );
         canvas.restore();
-      } else {
-        // Hand-drawn fallback: a flickering flaming orb.
-        final flicker = 0.8 + 0.2 * sin(snapshot.timeSec * 30 + fb.x);
-        canvas.drawCircle(
-          c,
-          size * 0.5 * flicker,
-          Paint()..color = const Color(0xFFFF6A00).withValues(alpha: 0.95),
-        );
-        canvas.drawCircle(
-          c,
-          size * 0.32 * flicker,
-          Paint()..color = const Color(0xFFFFD700).withValues(alpha: 0.95),
-        );
-        canvas.drawCircle(
-          c,
-          size * 0.16 * flicker,
-          Paint()..color = Colors.white.withValues(alpha: 0.9),
-        );
       }
     }
   }
