@@ -9,6 +9,7 @@ import 'coin_amount.dart';
 import '../settings/skill_controller.dart';
 import '../settings/skill_defs.dart';
 import 'shop_screen.dart';
+import 'first_visit_hint.dart';
 import 'stickman_avatar.dart';
 
 /// Shared modal chrome matching the in-game pause card: black background
@@ -229,6 +230,10 @@ class _SkillsScreenState extends State<SkillsScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
+        const FirstVisitHint(
+          id: 'skills_standard',
+          text: 'Owned skills are always ON — spend coins to upgrade them.',
+        ),
         ..._pairs([
           for (final def in SkillDef.all) _SkillCard(def: def),
         ], minCardHeight: 168),
@@ -290,6 +295,12 @@ class _SkillsScreenState extends State<SkillsScreen> {
       controller: _legendaryScroll,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
+        FirstVisitHint(
+          id: 'skills_legendary',
+          text:
+              'Equip up to ${SkillController.maxLegendaries} legendaries, '
+              'then enter their combos during a run.',
+        ),
         // Active legendary loadout: stickman avatar on the left, the two
         // equip slots on the right.
         _LegendaryLoadoutSection(

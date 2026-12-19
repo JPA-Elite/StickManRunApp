@@ -267,6 +267,15 @@ class StickmanRunEngine {
   /// True when the player owns the given legendary skill.
   bool owns(LegendarySkill id) => _legendaries.contains(id);
 
+  /// True while the live guided tutorial owns spawning and collision safety.
+  bool get tutorialMode => _tutorialMode;
+
+  /// Enables/disables live tutorial mode. Call [start] after disabling to
+  /// begin a normal run with regular hazards.
+  void setTutorialMode(bool enabled) {
+    _tutorialMode = enabled;
+  }
+
   /// Upgrade tier (0..5) of a legendary skill.
   int _legendaryTier(LegendarySkill id) => _legendaryTiers[id] ?? 0;
 
@@ -297,7 +306,12 @@ class StickmanRunEngine {
 
   GameStatus _status = GameStatus.ready;
 
-  // HUD
+  /// When true the run is the live guided tutorial: no random spawning, no
+  /// obstacle damage, slower scroll, and practice hazards are placed by the
+  /// tutorial steps through the helpers below.
+  bool _tutorialMode = false;
+
+  /// HUD
   int _score = 0;
   int _coinsCollected = 0;
   double _distanceMeters = 0;
@@ -1543,6 +1557,10 @@ class StickmanRunEngine {
     // Obstacles/coins/powerups move left, stickman stays horizontally.
     var speed = _steppedSpeed();
 
+    // The tutorial world scrolls a little slower so first-timers can read and
+    // react comfortably.
+    if (_tutorialMode) speed *= 0.8;
+
     // TEMPEST legendary: slow the world to ~50% for the window.
     if (_tempestSec > 0) speed *= 0.5;
 
@@ -1583,9 +1601,10 @@ class StickmanRunEngine {
     }
 
     // Spawn logic.
-    // Do not spawn obstacle columns during the initial delay window or while
-    // reversing (reversing is a recovery window, not a farming tool).
-    if (_initialObstacleDelaySec <= 0 && !reversing) {
+    // Do not spawn obstacle columns during the initial delay window, while
+    // reversing (reversing is a recovery window, not a farming tool), or in
+    // tutorial mode (the live tutorial places its own practice hazards).
+    if (!_tutorialMode && _initialObstacleDelaySec <= 0 && !reversing) {
       _spawnTimerSec += dtSec;
       while (_spawnTimerSec >= _nextSpawnEverySec) {
         _spawnTimerSec -= _nextSpawnEverySec;
@@ -1597,7 +1616,14 @@ class StickmanRunEngine {
 
     // Scroll existing entities.
     for (var i = 0; i < _obstacles.length; i++) {
-      _obstacles[i] = _obstacles[i].copyWith(x: _obstacles[i].x - dx);
+      var nextX = _obstacles[i].x - dx;
+      // Tutorial practice hazards wait just in front of the runner so the
+      // prompted JUMP / CRAWL / SMASH can always be tried at any pace.
+      if (_tutorialMode) {
+        final minX = _stickman.x + _stickmanWidthPx() * 0.5 + 8.0;
+        if (nextX < minX) nextX = minX;
+      }
+      _obstacles[i] = _obstacles[i].copyWith(x: nextX);
     }
     for (var i = 0; i < _coins.length; i++) {
       _coins[i] = _coins[i].copyWith(x: _coins[i].x - dx);
@@ -1717,6 +1743,90 @@ class StickmanRunEngine {
     _obstacles.removeWhere((o) => cullRight && o.x > _width + 140);
     _coins.removeWhere((c) => cullRight && c.x > _width + 140);
     _powerUps.removeWhere((p) => cullRight && p.x > _width + 140);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Live tutorial helpers (no effect outside tutorial mode)
+  // ---------------------------------------------------------------------------
+
+  /// Removes practice hazards from the previous tutorial step.
+  void clearTutorialObstacles() {
+    if (!_tutorialMode) return;
+    _obstacles.clear();
+  }
+
+  /// Low ground hazard to hop over during the JUMP lesson.
+  void spawnTutorialJumpHazard() {
+    if (!_tutorialMode) return;
+    _obstacles.add(
+      _makeObstacle(
+        type: ObstacleType.spike,
+        x: _width * 0.66,
+        bottomY: _groundY,
+      ),
+    );
+  }
+
+  /// Flying hazard at standing-head height to duck under during CRAWL.
+  void spawnTutorialCrawlHazard() {
+    if (!_tutorialMode) return;
+    final base = _makeObstacle(
+      type: ObstacleType.drone,
+      x: _width * 0.66,
+      bottomY: _groundY,
+    );
+    _obstacles.add(
+      base.copyWith(y: _groundY - _stickmanHeightPx() - 10.0),
+    );
+  }
+
+  /// Close obstacle placed inside smash reach for the SMASH lesson.
+  void spawnTutorialSmashTarget() {
+    if (!_tutorialMode) return;
+    final x = _stickman.x + max(72.0, _width * 0.11);
+    _obstacles.add(
+      _makeObstacle(
+        type: ObstacleType.cactus,
+        x: x,
+        bottomY: _groundY,
+      ),
+    );
+  }
+
+  /// A small arc of coins near the first jump.
+  void spawnTutorialCoinArc() {
+    if (!_tutorialMode) return;
+    final baseX = _width * 0.56;
+    final baseY = _groundY - 78.0;
+    final radius = 6.5 * _coinRadiusMultiplier;
+    for (var i = 0; i < 3; i++) {
+      _coins.add(
+        Coin(
+          x: baseX + i * 36.0,
+          y: baseY - (i == 1 ? 34.0 : 0.0),
+          radius: radius,
+          phase: i * 1.3,
+        ),
+      );
+    }
+  }
+
+  /// A short line of coins to collect during the COINS lesson.
+  void spawnTutorialCoinLine() {
+    if (!_tutorialMode) return;
+    final baseX = _width * 0.68;
+    final y = _groundY - 46.0;
+    final radius = 6.5 * _coinRadiusMultiplier;
+    for (var i = 0; i < 3; i++) {
+      _coins.add(
+        Coin(
+          x: baseX + i * 36.0,
+          y: y,
+          radius: radius,
+          phase: i * 1.3,
+        ),
+      );
+    }
   }
 
   void _spawnObstacleColumn() {
@@ -2060,6 +2170,10 @@ class StickmanRunEngine {
       final or = o.collisionRect();
       final sr = _stickman.collisionRect(width: stickmanW, height: stickmanH);
       if (!or.intersects(sr)) continue;
+
+      // The live tutorial never hurts the player; practice hazards are purely
+      // visual targets for the coached move.
+      if (_tutorialMode) continue;
 
       if (_shieldRemainingSec > 0) {
         destroyedByShield.add(o);

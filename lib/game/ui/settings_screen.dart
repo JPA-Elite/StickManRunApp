@@ -5,7 +5,9 @@ import '../settings/game_settings.dart';
 import '../settings/settings_controller.dart';
 import 'button_customize_screen.dart';
 import 'coin_amount.dart';
+import 'first_visit_hint.dart';
 import 'haptics.dart';
+import 'tour_replay_signal.dart';
 
 /// Arcade-Console style settings screen.
 ///
@@ -13,7 +15,16 @@ import 'haptics.dart';
 /// 2px borders, monospace section headers, chunky lever switches and
 /// segmented controls with a glowing active segment.
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
+  /// Optional targets used by the first-open coach tour to spotlight the real
+  /// control-scheme row and button-customize entry.
+  final GlobalKey? controlsTourKey;
+  final GlobalKey? customizeTourKey;
+
+  const SettingsScreen({
+    super.key,
+    this.controlsTourKey,
+    this.customizeTourKey,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +63,12 @@ class SettingsScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    const FirstVisitHint(
+                      id: 'settings',
+                      text:
+                          'BUTTONS mode: tap CUSTOMIZE to drag and resize the '
+                          'on-screen buttons.',
+                    ),
                     _SettingsPanel(
                       title: 'GAMEPLAY',
                       child: Column(
@@ -69,6 +86,7 @@ class SettingsScreen extends StatelessWidget {
                           ),
                           const _RowDivider(),
                           _SettingRow(
+                            key: controlsTourKey,
                             label: 'CONTROLS',
                             control: _SegmentGroup<ControlScheme>(
                               options: ControlScheme.values,
@@ -81,6 +99,7 @@ class SettingsScreen extends StatelessWidget {
                           ),
                            const _RowDivider(),
                            _ButtonPlacementSection(
+                             key: customizeTourKey,
                              enabled: settings.controlScheme ==
                                  ControlScheme.buttons,
                            ),
@@ -189,6 +208,15 @@ class SettingsScreen extends StatelessWidget {
                       title: 'INFO',
                       child: Column(
                         children: [
+                          _InfoRow(
+                            label: 'TUTORIAL',
+                            onTap: () {
+                              playPageOpen();
+                              // Return to the home route and replay the full
+                              // coach tour without changing first-run state.
+                              TourReplaySignal.requestReplay();
+                            },
+                          ),
                           _InfoRow(
                             label: 'ABOUT',
                             onTap: () => _showAbout(context),
@@ -325,7 +353,9 @@ const List<_InfoSection> _aboutSections = [
             'difficulty scales up the farther you run.',
         'Controls can be switched in Settings:\n'
             '• BUTTONS mode — on-screen JUMP, CRAWL, and SMASH buttons.\n'
-            '• GESTURES mode — swipe up to jump, swipe down to crawl, tap to smash.',
+            '• GESTURES mode — swipe up to jump, swipe down to crawl, tap to smash.\n'
+            'In BUTTONS mode, open Settings → CUSTOMIZE to drag buttons to a new '
+            'spot, resize them with − / +, then tap SAVE CHANGES.',
       ],
     ),
     _InfoSection(
@@ -527,7 +557,7 @@ class _SettingRow extends StatelessWidget {
   final String label;
   final Widget control;
 
-  const _SettingRow({required this.label, required this.control});
+  const _SettingRow({super.key, required this.label, required this.control});
 
   @override
   Widget build(BuildContext context) {
@@ -572,7 +602,7 @@ class _RowDivider extends StatelessWidget {
 class _ButtonPlacementSection extends StatelessWidget {
   final bool enabled;
 
-  const _ButtonPlacementSection({required this.enabled});
+  const _ButtonPlacementSection({super.key, required this.enabled});
 
   @override
   Widget build(BuildContext context) {

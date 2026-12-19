@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -11,12 +12,14 @@ import '../audio/audio_controller.dart';
 import '../audio/sound_effects.dart';
 import '../settings/game_settings.dart';
 import '../settings/legendary_defs.dart';
+import '../settings/onboarding_controller.dart';
 import '../settings/score_history.dart';
 import '../settings/settings_controller.dart';
 import '../settings/daily_mission.dart';
 import '../settings/daily_streak.dart';
 import '../settings/skill_controller.dart';
 import 'haptics.dart';
+import 'live_tutorial_overlay.dart';
 import 'stickman_guide.dart';
 import 'menu_backdrop.dart';
 import 'settings_screen.dart';
@@ -25,7 +28,19 @@ import 'stickman_run_painter.dart';
 class StickmanRunScreen extends StatefulWidget {
   final int initialLevel;
 
-  const StickmanRunScreen({super.key, required this.initialLevel});
+  /// Launches the live interactive tutorial instead of the ready card.
+  final bool liveTutorial;
+
+  /// True when replayed from Settings / Stickman Guide: closing returns to the
+  /// previous screen and never changes tour completion.
+  final bool tutorialReplay;
+
+  const StickmanRunScreen({
+    super.key,
+    required this.initialLevel,
+    this.liveTutorial = false,
+    this.tutorialReplay = false,
+  });
 
   @override
   State<StickmanRunScreen> createState() => _StickmanRunScreenState();
@@ -39,6 +54,10 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
   bool _paused = false;
   bool _showPauseCard = false;
   bool _confirmingRestart = false;
+
+  /// True while the live guided tutorial is running on this screen.
+  bool _tutorialActive = false;
+  int _tutorialStepIndex = 0;
 
   /// Screen X where the smash indicator is pinned while AUTO-STRIKE is
   /// active (locked when the skill starts so it stays steady instead of
@@ -151,14 +170,21 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
   void initState() {
     super.initState();
     _settings = SettingsController.instance.settings;
+    _tutorialActive = widget.liveTutorial;
     _engine = StickmanRunEngine(
       settings: _settings,
       skills: SkillController.instance.config,
       legendaries: SkillController.instance.active,
       legendaryTiers: SkillController.instance.legendaryTiers,
     );
+    if (_tutorialActive) _engine.setTutorialMode(true);
     _engine.start(levelIndex: widget.initialLevel);
     _levelIndex = widget.initialLevel;
+    if (_tutorialActive) {
+      // Start the live demo right away (no ready card) so the world moves
+      // behind the first pointer.
+      _engine.startRunning();
+    }
     SettingsController.instance.addListener(_onSettingsChanged);
     _loadSprites();
 
@@ -173,7 +199,10 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
     );
     _controller.addListener(_tick);
     // We start running after first frame so layout is known.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _controller.repeat());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _controller.repeat();
+      if (_tutorialActive) _enterTutorialStep(0);
+    });
   }
 
   @override
@@ -880,6 +909,128 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
     }
   }
 
+  /// Advances the live tutorial from one step to the next, placing the
+  /// matching practice hazard/coins for the new step.
+  void _enterTutorialStep(int index) {
+    if (!mounted || !_tutorialActive) return;
+    _engine.clearTutorialObstacles();
+    final step = LiveTutorialStep.values[index];
+    switch (step) {
+      case LiveTutorialStep.jump:
+        _engine.spawnTutorialJumpHazard();
+        _engine.spawnTutorialCoinArc();
+      case LiveTutorialStep.crawl:
+        _engine.spawnTutorialCrawlHazard();
+      case LiveTutorialStep.smash:
+        _engine.spawnTutorialSmashTarget();
+      case LiveTutorialStep.coins:
+        _engine.spawnTutorialCoinLine();
+      case LiveTutorialStep.pause:
+      case LiveTutorialStep.controls:
+      case LiveTutorialStep.customize:
+      case LiveTutorialStep.ready:
+        break;
+    }
+    setState(() {
+      _tutorialStepIndex = index;
+      _snapshot = _engine.snapshot();
+    });
+  }
+
+  /// Advances when the player performs the real action the current step asks
+  /// for (jump / crawl / smash).
+  void _onTutorialAction(LiveTutorialStep action) {
+    if (!_tutorialActive) return;
+    if (_tutorialStepIndex >= LiveTutorialStep.values.length) return;
+    if (LiveTutorialStep.values[_tutorialStepIndex] != action) return;
+    final next = _tutorialStepIndex + 1;
+    if (next >= LiveTutorialStep.values.length) {
+      _finishTutorial();
+      return;
+    }
+    AudioController.effectiveInstance.play(SoundEffect.buttonClick);
+    _enterTutorialStep(next);
+  }
+
+  /// GOT IT button on the pointer-only tutorial steps.
+  void _onTutorialInfoNext() {
+    if (!_tutorialActive) return;
+    final step = LiveTutorialStep.values[_tutorialStepIndex];
+    if (step.isActionStep || step == LiveTutorialStep.ready) return;
+    final next = _tutorialStepIndex + 1;
+    if (next >= LiveTutorialStep.values.length) {
+      _finishTutorial();
+      return;
+    }
+    AudioController.effectiveInstance.play(SoundEffect.buttonClick);
+    _enterTutorialStep(next);
+  }
+
+  void _finishTutorial() {
+    if (!_tutorialActive) return;
+    AudioController.effectiveInstance.play(SoundEffect.buttonClick);
+    if (widget.tutorialReplay) {
+      Navigator.of(context).maybePop();
+      return;
+    }
+    unawaited(OnboardingController.instance.completeTour());
+    _startRegularRunAfterTutorial();
+  }
+
+  void _skipTutorial() {
+    if (widget.tutorialReplay) {
+      AudioController.effectiveInstance.play(SoundEffect.buttonClick);
+      Navigator.of(context).maybePop();
+      return;
+    }
+    _finishTutorial();
+  }
+
+  /// Transitions the live tutorial into the real level run on the same screen.
+  void _startRegularRunAfterTutorial() {
+    _tutorialActive = false;
+    _engine.setTutorialMode(false);
+    _engine.start(levelIndex: _levelIndex);
+    _engine.startRunning();
+    _engine.triggerCinematic();
+    _paused = false;
+    _showPauseCard = false;
+    _confirmingRestart = false;
+    _lastTime = 0;
+    _lastHitCount = 0;
+    _lastSkillDamageCount = 0;
+    _gameOverRevealSec = 0;
+    _comboBuffer.clear();
+    _legendaryBanner = '';
+    _legendaryBannerSec = 0;
+    _syncAudioTrackersFromSnapshot();
+    AudioController.effectiveInstance.notifyRunRestarted(_biomeForLevel());
+    _controller.repeat();
+    setState(() {
+      _snapshot = _engine.snapshot();
+    });
+  }
+
+  void _restartTutorial() {
+    _engine.setTutorialMode(true);
+    _engine.start(levelIndex: _levelIndex);
+    _engine.startRunning();
+    _paused = false;
+    _showPauseCard = false;
+    _confirmingRestart = false;
+    _lastTime = 0;
+    _lastHitCount = 0;
+    _lastSkillDamageCount = 0;
+    _gameOverRevealSec = 0;
+    _comboBuffer.clear();
+    _legendaryBanner = '';
+    _legendaryBannerSec = 0;
+    _syncAudioTrackersFromSnapshot();
+    AudioController.effectiveInstance.notifyRunRestarted(_biomeForLevel());
+    _controller.repeat();
+    _enterTutorialStep(0);
+  }
+
   void _onJump() {
     debugPrint('StickmanRunScreen: _onJump fired');
 
@@ -887,7 +1038,7 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
     if (nowMicros - _lastJumpMicros < _jumpCooldownMicros) return;
     _lastJumpMicros = nowMicros;
 
-    _recordComboInput(ComboAction.jump);
+    if (!_tutorialActive) _recordComboInput(ComboAction.jump);
 
     _engine.startRunning();
     _engine.jump();
@@ -901,6 +1052,7 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
     setState(() {
       _snapshot = _engine.snapshot();
     });
+    _onTutorialAction(LiveTutorialStep.jump);
   }
 
   void _onSmash() {
@@ -910,12 +1062,13 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
     // cooling down, so combos like attack · attack · jump can be entered
     // back-to-back without waiting out the full smash cooldown between
     // presses. The actual smash effect is still gated by the cooldown.
-    _recordComboInput(ComboAction.smash);
+    if (!_tutorialActive) _recordComboInput(ComboAction.smash);
 
     if (_snapshot.smashCooldownSec > 0) return;
 
     _engine.smash();
     setState(() => _snapshot = _engine.snapshot());
+    _onTutorialAction(LiveTutorialStep.smash);
   }
 
   /// Tap-to-jump has been removed; use the JUMP button (buttons mode)
@@ -967,13 +1120,14 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
   }
 
   void _onCrawl() {
-    _recordComboInput(ComboAction.crawl);
+    if (!_tutorialActive) _recordComboInput(ComboAction.crawl);
     _engine.crawl();
     AudioController.effectiveInstance.play(SoundEffect.crawl);
     if (_settings.vibrationsEnabled) {
       vibrate(HapticIntensity.light);
     }
     setState(() => _snapshot = _engine.snapshot());
+    _onTutorialAction(LiveTutorialStep.crawl);
   }
 
   void _pause() {
@@ -1045,6 +1199,10 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
   }
 
   void _restartLevel() {
+    if (_tutorialActive) {
+      _restartTutorial();
+      return;
+    }
     _engine.start(levelIndex: _levelIndex);
     _engine.startRunning();
     _engine.triggerCinematic();
@@ -1167,6 +1325,7 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
                   _buildSmashButton(width: width, height: height),
                   _buildJumpButton(width: width, height: height),
                   _buildCrawlButton(width: width, height: height),
+                  _buildTutorialOverlay(width: width, height: height),
                   _buildPauseOverlay(),
                 ],
               ),
@@ -1395,6 +1554,34 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
     );
   }
 
+  /// Live first-run / replay tutorial coach-marks drawn over the real game
+  /// controls. Hidden while paused or during the entrance cinematic.
+  Widget _buildTutorialOverlay({
+    required double width,
+    required double height,
+  }) {
+    if (!_tutorialActive || _paused || _cinematicActive) {
+      return const SizedBox.shrink();
+    }
+    if (_snapshot.status != GameStatus.running) return const SizedBox.shrink();
+    if (_tutorialStepIndex < 0 ||
+        _tutorialStepIndex >= LiveTutorialStep.values.length) {
+      return const SizedBox.shrink();
+    }
+    return Positioned.fill(
+      child: LiveTutorialOverlay(
+        key: const ValueKey('live-tutorial-overlay'),
+        step: LiveTutorialStep.values[_tutorialStepIndex],
+        settings: _settings,
+        screenSize: Size(width, height),
+        replay: widget.tutorialReplay,
+        onInfoNext: _onTutorialInfoNext,
+        onFinish: _finishTutorial,
+        onSkip: _skipTutorial,
+      ),
+    );
+  }
+
   /// Full-screen pause card that blocks input while the game is paused.
   Widget _buildPauseOverlay() {
     if (!_showPauseCard || _confirmingRestart) {
@@ -1581,6 +1768,7 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
         width: btn,
         height: btn,
         child: ElevatedButton(
+          key: const ValueKey('jump-button'),
           onPressed: isRunning && !_paused ? _onJump : null,
           style: _circleBtnStyle(
             isRunning: isRunning,
@@ -1619,6 +1807,7 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
         width: btn,
         height: btn,
         child: ElevatedButton(
+          key: const ValueKey('crawl-button'),
           onPressed: isRunning && !_paused ? _onCrawl : null,
           style: _circleBtnStyle(
             isRunning: isRunning,
@@ -1690,6 +1879,7 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
                     : null,
               ),
               child: ElevatedButton(
+                key: const ValueKey('smash-button'),
                 // Keep the button pressable during the smash cooldown so
                 // legendary combos that start with repeated attacks (e.g.
                 // GOLD RUSH: attack · attack · jump) can be entered without

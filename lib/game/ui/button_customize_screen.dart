@@ -19,7 +19,12 @@ import 'stickman_run_painter.dart';
 /// SMASH / JUMP / CRAWL buttons overlaid, so the player can drag each button
 /// to its preferred spot exactly like it will appear while playing.
 class ButtonCustomizeScreen extends StatefulWidget {
-  const ButtonCustomizeScreen({super.key});
+  /// Optional targets used by the first-open coach tour to spotlight a
+  /// draggable button and the SAVE CHANGES action.
+  final GlobalKey? moveTourKey;
+  final GlobalKey? saveTourKey;
+
+  const ButtonCustomizeScreen({super.key, this.moveTourKey, this.saveTourKey});
 
   @override
   State<ButtonCustomizeScreen> createState() => _ButtonCustomizeScreenState();
@@ -243,6 +248,7 @@ class _ButtonCustomizeScreenState extends State<ButtonCustomizeScreen> {
                   scale: s.jumpButtonScale,
                   buttonW: 52,
                   buttonH: 52,
+                  placementKey: widget.moveTourKey,
                   button: _buildJumpVisual(scale: s.jumpButtonScale),
                 ),
                 _buildResizableButton(
@@ -320,6 +326,7 @@ class _ButtonCustomizeScreenState extends State<ButtonCustomizeScreen> {
             ),
             const SizedBox(width: 12),
             GestureDetector(
+              key: widget.saveTourKey,
               onTap: _saving ? null : _saveChanges,
               child: Container(
                 padding: const EdgeInsets.symmetric(
@@ -507,6 +514,7 @@ class _ButtonCustomizeScreenState extends State<ButtonCustomizeScreen> {
     required double scale,
     required double buttonW,
     required double buttonH,
+    Key? placementKey,
     required Widget button,
   }) {
     const controlW = 100.0;
@@ -522,6 +530,7 @@ class _ButtonCustomizeScreenState extends State<ButtonCustomizeScreen> {
         .clamp(0.0, math.max(0.0, height - controlH - bh))
         .toDouble();
     return _PlacementButton(
+      key: placementKey,
       left: left,
       top: top,
       width: totalW,
@@ -608,12 +617,17 @@ class _ResizeControlState extends State<_ResizeControl> {
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
           _stepButton(Icons.remove, widget.onMinus),
-          Text(
-            '${widget.scale.toStringAsFixed(1)}x',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '${widget.scale.toStringAsFixed(1)}x',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ),
           ),
           _stepButton(Icons.add, widget.onPlus),
@@ -633,6 +647,7 @@ class _PlacementButton extends StatelessWidget {
   final void Function(DragUpdateDetails) onPanUpdate;
 
   const _PlacementButton({
+    super.key,
     required this.left,
     required this.top,
     required this.width,

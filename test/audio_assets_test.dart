@@ -10,8 +10,8 @@ void main() {
   final pubspec = File('pubspec.yaml').readAsStringSync();
 
   group('SFX asset integrity', () {
-    test('all 22 effects exist on disk and are declared in pubspec', () {
-      expect(SoundEffect.values, hasLength(22));
+    test('all 23 effects exist on disk and are declared in pubspec', () {
+      expect(SoundEffect.values, hasLength(23));
       for (final effect in SoundEffect.values) {
         final file = File(effect.assetPath);
         expect(file.existsSync(), isTrue,

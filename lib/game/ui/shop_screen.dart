@@ -8,6 +8,7 @@ import '../audio/sound_effects.dart';
 import '../settings/shop.dart';
 import 'coin_amount.dart';
 import '../settings/skill_controller.dart';
+import 'first_visit_hint.dart';
 
 /// Coin shop page: a one-time welcome bonus plus purchasable coin packs.
 /// Real purchases are not wired up yet — tapping a pack shows a
@@ -198,6 +199,12 @@ class _ShopScreenState extends State<ShopScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        const FirstVisitHint(
+                          id: 'shop',
+                          text:
+                              'Claim your one-time 20,000◆ welcome bonus, '
+                              'then spend it on skills.',
+                        ),
                         // Welcome bonus card (claimable once).
                         Container(
                           padding: const EdgeInsets.symmetric(

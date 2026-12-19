@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../engine/level_config.dart' as lc;
 import '../settings/score_history.dart';
 import 'coin_amount.dart';
+import 'first_visit_hint.dart';
 
 /// Dark arcade-style page listing best score, per-level bests, and the last
 /// runs. Header holds a back icon.
@@ -72,6 +73,11 @@ class ScoreHistoryScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        const FirstVisitHint(
+                          id: 'score_history',
+                          text:
+                              'Per-level bests and recent runs live here.',
+                        ),
                         // Best score highlight.
                         Container(
                           padding: const EdgeInsets.symmetric(

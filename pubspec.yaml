@@ -92,6 +92,7 @@ flutter:
     - assets/audio/sfx/button_click.wav
     - assets/audio/sfx/menu_open.wav
     - assets/audio/sfx/menu_close.wav
+    - assets/audio/sfx/tutorial_whoosh.wav
     # Music (MP3 = universal: Android, iOS, web; OGG kept as fallback)
     - assets/audio/music/menu_theme.mp3
     - assets/audio/music/gameplay_forest.mp3

@@ -45,6 +45,10 @@ class DailyMissionController extends ChangeNotifier {
   static const String _keyMissionClaimed = 'daily_mission_claimed_v1';
   static const String _keyMissionDate = 'daily_mission_date_v1';
 
+  /// Read-only list of every mission in the daily pool (used by reference
+  /// UIs such as the first-run tutorial).
+  static List<DailyMission> get missionPool => List.unmodifiable(_missions);
+
   /// Pool of possible missions. The day number (UTC) seeded into [Random]
   /// selects one deterministically each day.
   static const List<DailyMission> _missions = [

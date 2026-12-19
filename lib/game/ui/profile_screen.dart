@@ -5,6 +5,7 @@ import '../settings/rank.dart';
 import '../settings/score_history.dart';
 import '../settings/skill_controller.dart';
 import 'coin_amount.dart';
+import 'first_visit_hint.dart';
 import 'stickman_avatar.dart';
 
 /// Profile page opened by tapping the avatar on the home header. Shows the
@@ -76,6 +77,12 @@ class ProfileScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        const FirstVisitHint(
+                          id: 'profile',
+                          text:
+                              'Earn lifetime score to rank up from ROOKIE to '
+                              'LEGEND.',
+                        ),
                         // Identity card: avatar + rank.
                         _ProfileCard(
                           child: Row(

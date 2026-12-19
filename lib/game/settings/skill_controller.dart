@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'legendary_defs.dart';
@@ -129,8 +130,17 @@ class SkillController extends ChangeNotifier {
   /// Clears every legendary cooldown. Called when a run starts (retry or a
   /// newly selected level) so skills are immediately ready again.
   void resetLegendaryCooldowns() {
+    if (_lastLegendaryUseMicros.isEmpty) return;
     _lastLegendaryUseMicros.clear();
-    notifyListeners();
+    // A new run can start during route construction (engine.start from
+    // initState), so avoid notifying listeners mid-build.
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => notifyListeners());
+    } else {
+      notifyListeners();
+    }
   }
 
   /// Seconds (>= 0) until [id] can be used again. 0 means it is ready.

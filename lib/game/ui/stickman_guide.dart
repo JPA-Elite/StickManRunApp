@@ -5,6 +5,8 @@ import '../settings/legendary_defs.dart';
 import '../settings/settings_controller.dart';
 import '../settings/skill_controller.dart';
 import 'coin_amount.dart';
+import 'first_visit_hint.dart';
+import 'tour_replay_signal.dart';
 
 /// All things the guide can describe: every obstacle type plus the
 /// collectibles (coins and power-ups).
@@ -38,7 +40,7 @@ class GuideItem {
   });
 }
 
-const List<GuideItem> _obstacleItems = [
+const List<GuideItem> obstacleGuideItems = [
   GuideItem(
     kind: GuideKind.spike,
     name: 'SPIKE',
@@ -62,17 +64,17 @@ const List<GuideItem> _obstacleItems = [
   GuideItem(
     kind: GuideKind.drone,
     name: 'DRONE',
-    definition: 'Hovering bot at head height. Jump under it or smash it.',
+    definition: 'Hovering bot at head height. Crawl under it or smash it.',
   ),
   GuideItem(
     kind: GuideKind.laser,
     name: 'LASER',
-    definition: 'Horizontal beam. Jump over it.',
+    definition: 'Horizontal beam at head height. Crawl under it or smash it.',
   ),
   GuideItem(
     kind: GuideKind.bat,
     name: 'BAT',
-    definition: 'Swooping bat. Time your jump or smash it.',
+    definition: 'Swooping cave flyer. Crawl under it or smash it.',
   ),
   GuideItem(
     kind: GuideKind.fireJet,
@@ -87,11 +89,11 @@ const List<GuideItem> _obstacleItems = [
   GuideItem(
     kind: GuideKind.pendulumMine,
     name: 'PENDULUM MINE',
-    definition: 'Swinging mine. Pass under it or smash it.',
+    definition: 'Swinging mine. Crawl under it or smash it.',
   ),
 ];
 
-const List<GuideItem> _collectibleItems = [
+const List<GuideItem> collectibleGuideItems = [
   GuideItem(
     kind: GuideKind.coin,
     name: 'COIN',
@@ -175,17 +177,27 @@ class StickmanGuideScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    const FirstVisitHint(
+                      id: 'guide',
+                      text:
+                          'Your quick reference for every obstacle, pickup, '
+                          'and legendary combo.',
+                    ),
                     const _SectionHeader('HOW TO PLAY'),
+                    const _ReplayTutorialButton(),
+                    const SizedBox(height: 4),
                     const _HowToItems(),
                     const SizedBox(height: 14),
                     const _SectionHeader('LEGENDARY SKILLS'),
                     const _ActiveLegendaries(),
                     const SizedBox(height: 14),
                     const _SectionHeader('OBSTACLES'),
-                    for (final item in _obstacleItems) _GuideRow(item: item),
+                    for (final item in obstacleGuideItems)
+                      _GuideRow(item: item),
                     const SizedBox(height: 14),
                     const _SectionHeader('COINS & POWER-UPS'),
-                    for (final item in _collectibleItems) _GuideRow(item: item),
+                    for (final item in collectibleGuideItems)
+                      _GuideRow(item: item),
                     const SizedBox(height: 8),
                   ],
                 ),
@@ -308,6 +320,45 @@ class _LegendaryRow extends StatelessWidget {
   }
 }
 
+/// Opens the first-run walkthrough again in replay mode (returns here on
+/// CLOSE / DONE).
+class _ReplayTutorialButton extends StatelessWidget {
+  const _ReplayTutorialButton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: OutlinedButton.icon(
+        onPressed: () {
+          playPageOpen();
+          // Root app returns to the home route and restarts the coach tour in
+          // replay mode; completion state is never touched.
+          TourReplaySignal.requestReplay();
+        },
+        icon: const Icon(Icons.replay_rounded, size: 16, color: Colors.yellow),
+        label: const Text(
+          'REPLAY TUTORIAL',
+          style: TextStyle(
+            color: Colors.yellow,
+            fontWeight: FontWeight.w900,
+            fontSize: 11.5,
+            letterSpacing: 0.8,
+          ),
+        ),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(44, 44),
+          side: BorderSide(color: Colors.yellow.withValues(alpha: 0.6)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+        ),
+      ),
+    );
+  }
+}
+
 class _SectionHeader extends StatelessWidget {
   final String text;
 
@@ -368,6 +419,22 @@ class _HowToItems extends StatelessWidget {
           icon: Icons.star,
           title: 'SCORE',
           definition: 'Collect coins for +10 each and grab shield/magnet boosts.',
+        ),
+        _HowToRow(
+          icon: Icons.gesture,
+          title: 'GESTURES MODE',
+          definition:
+              'Switch to GESTURES in Settings → CONTROLS. Swipe up to jump, '
+              'swipe down to crawl, and tap the screen to smash.',
+        ),
+        _HowToRow(
+          icon: Icons.tune,
+          title: 'CUSTOMIZE BUTTONS',
+          definition: gestures
+              ? 'Customize buttons works in BUTTONS mode only. Switch to '
+                  'BUTTONS in Settings → CONTROLS to use it.'
+              : 'Open Settings → CUSTOMIZE. Drag a button to move it. Tap − '
+                  'or + to resize it. Tap SAVE CHANGES to keep it.',
         ),
       ],
     );
@@ -450,7 +517,7 @@ class _GuideRow extends StatelessWidget {
           SizedBox(
             width: 38,
             height: 38,
-            child: _GuideGlyph(kind: item.kind),
+            child: GuideGlyph(kind: item.kind),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -486,10 +553,10 @@ class _GuideRow extends StatelessWidget {
 }
 
 /// Small silhouette of a guide entry, drawn in the game's cartoon style.
-class _GuideGlyph extends StatelessWidget {
+class GuideGlyph extends StatelessWidget {
   final GuideKind kind;
 
-  const _GuideGlyph({required this.kind});
+  const GuideGlyph({super.key, required this.kind});
 
   @override
   Widget build(BuildContext context) {

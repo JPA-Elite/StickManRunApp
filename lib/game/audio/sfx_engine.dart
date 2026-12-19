@@ -17,7 +17,7 @@ abstract class SfxEngine {
   bool get isReady;
 }
 
-/// SoLoud-backed SFX: all 22 WAVs decoded into memory once, then
+/// SoLoud-backed SFX: all 23 WAVs decoded into memory once, then
 /// `play(source)` fires a polyphonic voice natively — no stop+play pair,
 /// no per-effect players, no disk on the hot path.
 class SoLoudSfxEngine implements SfxEngine {

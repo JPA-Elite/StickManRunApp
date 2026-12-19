@@ -6,6 +6,7 @@ import '../settings/daily_mission.dart';
 import '../settings/daily_streak.dart';
 import '../settings/skill_controller.dart';
 import 'coin_amount.dart';
+import 'first_visit_hint.dart';
 
 /// Daily check-in streak page. Shows the current streak, allows manual
 /// check-in, displays the rewards track, and lists past check-in history.
@@ -137,6 +138,12 @@ class _DailyStreakScreenState extends State<DailyStreakScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        const FirstVisitHint(
+                          id: 'daily_streak',
+                          text:
+                              'Check in daily to keep your streak — missing a '
+                              'day resets it.',
+                        ),
                         // Streak counter card.
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -351,6 +358,12 @@ class _DailyStreakScreenState extends State<DailyStreakScreen>
                         const SizedBox(height: 16),
 
                         // Daily mission card.
+                        const FirstVisitHint(
+                          id: 'daily_mission',
+                          text:
+                              'Your best run today counts toward the mission '
+                              '— claim the reward when done.',
+                        ),
                         ListenableBuilder(
                           listenable: DailyMissionController.instance,
                           builder: (context, _) {

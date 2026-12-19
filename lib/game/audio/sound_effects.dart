@@ -23,7 +23,8 @@ enum SoundEffect {
   powerupShield('powerup_shield'),
   smash('smash'),
   smashReady('smash_ready'),
-  themeTransition('theme_transition');
+  themeTransition('theme_transition'),
+  tutorialWhoosh('tutorial_whoosh');
 
   const SoundEffect(this.fileStem);
 

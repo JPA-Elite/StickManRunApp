@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'game/app/stickman_run_app.dart';
 import 'game/settings/daily_mission.dart';
 import 'game/settings/daily_streak.dart';
+import 'game/settings/onboarding_controller.dart';
 import 'game/settings/score_history.dart';
 import 'game/settings/settings_controller.dart';
 import 'game/settings/shop.dart';
@@ -23,6 +24,7 @@ Future<void> main() async {
   await SkillController.instance.load();
   await ShopController.instance.load();
   await DailyStreakController.instance.load();
+  await OnboardingController.instance.load();
   await DailyMissionController.instance.load();
   runApp(const StickmanRunApp());
 }

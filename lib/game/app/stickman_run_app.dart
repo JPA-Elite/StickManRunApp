@@ -7,10 +7,14 @@ import 'package:flutter/services.dart';
 
 import '../audio/audio_controller.dart';
 import '../audio/sound_effects.dart';
+import '../settings/game_settings.dart';
+import '../settings/onboarding_controller.dart';
 import '../settings/rank.dart';
 import '../settings/score_history.dart';
 import '../settings/settings_controller.dart';
 import '../settings/skill_controller.dart';
+import '../ui/button_customize_screen.dart';
+import '../ui/coach_tour_overlay.dart';
 import '../ui/daily_streak_screen.dart';
 import '../ui/menu_backdrop.dart';
 import '../ui/profile_screen.dart';
@@ -21,6 +25,7 @@ import '../ui/settings_screen.dart';
 import '../ui/skills_screen.dart';
 import '../ui/stickman_avatar.dart';
 import '../ui/stickman_run_screen.dart';
+import '../ui/tour_replay_signal.dart';
 import '../../game/engine/level_config.dart' as engine;
 
 /// Shared UI feedback: click blip + menu open/close whoosh (fire-and-forget,
@@ -47,13 +52,42 @@ class _StickmanRunAppState extends State<StickmanRunApp>
   int _selectedLevel = 1;
   bool _showLevelSelect = false;
 
+  // Coach tour state for the main game home (level-select) page. The
+  // overlay spots these real widgets and freezes the screen behind its
+  // dimmed spotlight until each step finishes.
+  final GlobalKey _profileKey = GlobalKey(debugLabel: 'tour-profile');
+  final GlobalKey _shopKey = GlobalKey(debugLabel: 'tour-shop');
+  final GlobalKey _guideKey = GlobalKey(debugLabel: 'tour-guide');
+  final GlobalKey _soundKey = GlobalKey(debugLabel: 'tour-sound');
+  final GlobalKey _dailyKey = GlobalKey(debugLabel: 'tour-daily');
+  final GlobalKey _settingsKey = GlobalKey(debugLabel: 'tour-settings');
+  final GlobalKey _levelsKey = GlobalKey(debugLabel: 'tour-levels');
+  final GlobalKey _scoreHistoryKey = GlobalKey(debugLabel: 'tour-score-history');
+  final GlobalKey _skillsKey = GlobalKey(debugLabel: 'tour-skills');
+  final GlobalKey _playLevelKey = GlobalKey(debugLabel: 'tour-play-level');
+  // Settings and button-editor targets opened by the tour.
+  final GlobalKey _controlsKey = GlobalKey(debugLabel: 'tour-controls');
+  final GlobalKey _customizeKey = GlobalKey(debugLabel: 'tour-customize');
+  final GlobalKey _moveButtonKey = GlobalKey(debugLabel: 'tour-move-button');
+  final GlobalKey _saveLayoutKey = GlobalKey(debugLabel: 'tour-save-layout');
+
+  bool _tourActive = false;
+  bool _tourReplay = false;
+  int _tourStepIndex = 0;
+  bool _lastNeedsTour = false;
+  int _lastReplayRequest = 0;
+
   /// Guards PLAY LEVEL against double-taps that would push two game screens
   /// (two `enterGameplay` counts, then one `exitGameplay` handing music back
   /// to the menu while a run is still active).
   bool _pushingGame = false;
   int _lastGamePushMicros = 0;
 
-  Future<void> _pushGameScreen(int level) async {
+  Future<void> _pushGameScreen(
+    int level, {
+    bool liveTutorial = false,
+    bool tutorialReplay = false,
+  }) async {
     final now = DateTime.now().microsecondsSinceEpoch;
     if (_pushingGame || now - _lastGamePushMicros < 600000) return;
     _pushingGame = true;
@@ -62,12 +96,288 @@ class _StickmanRunAppState extends State<StickmanRunApp>
       playUiTap();
       await _navigatorKey.currentState!.push(
         MaterialPageRoute(
-          builder: (_) => StickmanRunScreen(initialLevel: level),
+          builder: (_) => StickmanRunScreen(
+            initialLevel: level,
+            liveTutorial: liveTutorial,
+            tutorialReplay: tutorialReplay,
+          ),
         ),
       );
     } finally {
       _pushingGame = false;
     }
+  }
+
+  /// Opens the main game home (level-select) hub. The welcome page's big
+  /// Play button is never part of the coach tour; a first-run tour starts
+  /// here, on the main home page, the first time it is entered.
+  void _openHomePlay() {
+    final startTour = !_tourActive &&
+        !_tourReplay &&
+        OnboardingController.instance.loaded &&
+        OnboardingController.instance.needsTour;
+    setState(() {
+      _showLevelSelect = true;
+      _tourReplay = false;
+      if (startTour) {
+        _tourActive = true;
+        _tourStepIndex = 0;
+      }
+    });
+    if (startTour) _freezeBackdrop();
+  }
+
+  void _freezeBackdrop() {
+    if (_backdropController.isAnimating) _backdropController.stop();
+  }
+
+  void _resumeBackdrop() {
+    if (!_backdropController.isAnimating) _backdropController.repeat();
+  }
+
+  void _onOnboardingChanged() {
+    if (!mounted) return;
+    final needs = OnboardingController.instance.needsTour;
+    if (!needs && _tourActive && !_tourReplay) {
+      // First-run tour completed (or was skipped) inside the game screen.
+      setState(() {
+        _tourActive = false;
+        _tourStepIndex = 0;
+      });
+      _resumeBackdrop();
+    } else if (needs &&
+        !_lastNeedsTour &&
+        !_tourActive &&
+        _showLevelSelect) {
+      // Onboarding state finished loading while already on the main home.
+      setState(() {
+        _tourActive = true;
+        _tourReplay = false;
+        _tourStepIndex = 0;
+      });
+      _freezeBackdrop();
+    }
+    _lastNeedsTour = needs;
+  }
+
+  void _onReplayRequested() {
+    final request = TourReplaySignal.requests.value;
+    if (request == _lastReplayRequest) return;
+    _lastReplayRequest = request;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+      setState(() {
+        _showLevelSelect = true;
+        _pendingCelebrationTier = null;
+        _tourActive = true;
+        _tourReplay = true;
+        _tourStepIndex = 0;
+      });
+      _freezeBackdrop();
+    });
+  }
+
+  GlobalKey _targetKeyFor(CoachTourStep step) {
+    switch (step) {
+      case CoachTourStep.profile:
+        return _profileKey;
+      case CoachTourStep.shop:
+        return _shopKey;
+      case CoachTourStep.guide:
+        return _guideKey;
+      case CoachTourStep.sound:
+        return _soundKey;
+      case CoachTourStep.dailyStreak:
+        return _dailyKey;
+      case CoachTourStep.settings:
+        return _settingsKey;
+      case CoachTourStep.controls:
+        return _controlsKey;
+      case CoachTourStep.customize:
+        return _customizeKey;
+      case CoachTourStep.buttonPlacement:
+        return _moveButtonKey;
+      case CoachTourStep.saveLayout:
+        return _saveLayoutKey;
+      case CoachTourStep.levels:
+        return _levelsKey;
+      case CoachTourStep.scoreHistory:
+        return _scoreHistoryKey;
+      case CoachTourStep.skills:
+        return _skillsKey;
+      case CoachTourStep.playLevel:
+        return _playLevelKey;
+    }
+  }
+
+  void _ensureTourTargetVisible(GlobalKey key, {int attempts = 4}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final targetContext = key.currentContext;
+      if (targetContext == null) {
+        if (attempts > 0) {
+          _ensureTourTargetVisible(key, attempts: attempts - 1);
+        }
+        return;
+      }
+      Scrollable.ensureVisible(
+        targetContext,
+        alignment: 0.42,
+        duration: Duration.zero,
+      );
+    });
+  }
+
+  void _pushTourSettings() {
+    final nav = _navigatorKey.currentState;
+    if (nav == null) return;
+    AudioController.effectiveInstance.play(SoundEffect.buttonClick);
+    setState(() => _tourStepIndex += 1);
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => SettingsScreen(
+            controlsTourKey: _controlsKey,
+            customizeTourKey: _customizeKey,
+          ),
+        ),
+      ),
+    );
+    _ensureTourTargetVisible(_controlsKey);
+  }
+
+  /// True when the player uses on-screen buttons. GESTURES mode has no
+  /// buttons, so the button-editor tour steps are skipped.
+  bool get _tourButtonsMode =>
+      (SettingsController.instance.settings.controlScheme ??
+          ControlScheme.buttons) ==
+      ControlScheme.buttons;
+
+  /// Index of the step after [from]. In GESTURES mode the move/resize and
+  /// save-layout steps (which only exist in BUTTONS mode) are skipped.
+  int _nextTourStepIndex(int from) {
+    var next = from + 1;
+    if (!_tourButtonsMode && next < CoachTourStep.values.length) {
+      if (CoachTourStep.values[next] == CoachTourStep.buttonPlacement ||
+          CoachTourStep.values[next] == CoachTourStep.saveLayout) {
+        next = CoachTourStep.saveLayout.index + 1;
+      }
+    }
+    return next;
+  }
+
+  void _pushTourCustomize() {
+    final nav = _navigatorKey.currentState;
+    if (nav == null) return;
+    AudioController.effectiveInstance.play(SoundEffect.buttonClick);
+    setState(() => _tourStepIndex += 1);
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => ButtonCustomizeScreen(
+            moveTourKey: _moveButtonKey,
+            saveTourKey: _saveLayoutKey,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _onTourNext() {
+    if (!_tourActive) return;
+    if (_tourStepIndex < 0 || _tourStepIndex >= CoachTourStep.values.length) {
+      return;
+    }
+    final step = CoachTourStep.values[_tourStepIndex];
+    if (step.isActionFor(buttonsMode: _tourButtonsMode)) return;
+    AudioController.effectiveInstance.play(SoundEffect.buttonClick);
+    final next = _nextTourStepIndex(_tourStepIndex);
+    setState(() => _tourStepIndex = next);
+    if (step == CoachTourStep.controls) {
+      if (_tourButtonsMode) {
+        _ensureTourTargetVisible(_customizeKey);
+      }
+    } else if (step == CoachTourStep.customize && !_tourButtonsMode) {
+      // GESTURES mode: CUSTOMIZE is disabled, so finish the Settings tip and
+      // return home for the remaining feature steps.
+      _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+      _ensureTourTargetVisible(_levelsKey);
+    } else if (step == CoachTourStep.saveLayout) {
+      // Button editor and Settings were only opened for their tour steps;
+      // return to the real main home to finish the remaining feature tips.
+      _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+      _ensureTourTargetVisible(_levelsKey);
+    }
+  }
+
+  void _onTourTargetTap() {
+    if (!_tourActive) return;
+    if (_tourStepIndex < 0 || _tourStepIndex >= CoachTourStep.values.length) {
+      return;
+    }
+    final step = CoachTourStep.values[_tourStepIndex];
+    switch (step) {
+      case CoachTourStep.settings:
+        _pushTourSettings();
+      case CoachTourStep.customize:
+        if (_tourButtonsMode) {
+          _pushTourCustomize();
+        } else {
+          _onTourNext();
+        }
+      case CoachTourStep.playLevel:
+        final replay = _tourReplay;
+        setState(() {
+          _tourActive = false;
+          _tourReplay = false;
+          _tourStepIndex = 0;
+        });
+        _resumeBackdrop();
+        _pushGameScreen(
+          _selectedLevel,
+          liveTutorial: true,
+          tutorialReplay: replay,
+        );
+      default:
+        break;
+    }
+  }
+
+  void _onTourSkip() {
+    if (!_tourActive) return;
+    final replay = _tourReplay;
+    AudioController.effectiveInstance.play(SoundEffect.buttonClick);
+    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    setState(() {
+      _tourActive = false;
+      _tourReplay = false;
+      _tourStepIndex = 0;
+    });
+    _resumeBackdrop();
+    if (!replay) {
+      unawaited(OnboardingController.instance.completeTour());
+    }
+  }
+
+  Widget _buildCoachTourOverlay() {
+    if (!_tourActive) return const SizedBox.shrink();
+    if (_tourStepIndex < 0 || _tourStepIndex >= CoachTourStep.values.length) {
+      return const SizedBox.shrink();
+    }
+    final step = CoachTourStep.values[_tourStepIndex];
+    return Positioned.fill(
+      child: CoachTourOverlay(
+        key: const ValueKey('coach-tour-overlay'),
+        step: step,
+        targetKey: _targetKeyFor(step),
+        replay: _tourReplay,
+        buttonsMode: _tourButtonsMode,
+        onNext: _onTourNext,
+        onTargetTap: _onTourTargetTap,
+        onSkip: _onTourSkip,
+      ),
+    );
   }
 
   /// Fires the level-up check whenever a pushed route (e.g. a finished run)
@@ -79,7 +389,7 @@ class _StickmanRunAppState extends State<StickmanRunApp>
   late final AnimationController _backdropController = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 1),
-  )..repeat();
+  );
 
   /// Monotonic clock (seconds) for the backdrop so parallax scrolls forward
   /// continuously instead of looping back each tick.
@@ -98,6 +408,18 @@ class _StickmanRunAppState extends State<StickmanRunApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _lastNeedsTour = OnboardingController.instance.needsTour;
+    _lastReplayRequest = TourReplaySignal.requests.value;
+    OnboardingController.instance.addListener(_onOnboardingChanged);
+    TourReplaySignal.requests.addListener(_onReplayRequested);
+    if (!OnboardingController.instance.loaded) {
+      // Safety net: even if an entrypoint forgot to preload onboarding, the
+      // tour still starts when the main game home page is entered.
+      unawaited(OnboardingController.instance.load());
+    }
+    // The welcome page never freezes or shows the tour; only the main game
+    // home page starts it once the player taps Play.
+    _backdropController.repeat();
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeCelebrateLevelUp());
     // Preload all SFX after the first frame so gameplay never hits disk, then
     // start the menu theme (deferred to user interaction on web autoplay).
@@ -132,8 +454,9 @@ class _StickmanRunAppState extends State<StickmanRunApp>
 
   void _maybeCelebrateLevelUp() {
     // Only celebrate on the level-select homepage, never on the very first
-    // landing page before the home page, and never for the starting rank L1.
-    if (!_showLevelSelect) return;
+    // landing page before the home page, never during the coach tour, and
+    // never for the starting rank L1.
+    if (!_showLevelSelect || _tourActive) return;
     final history = ScoreHistoryController.instance;
     final total = _totalScore(history);
     final tier = rankForScore(total).level;
@@ -148,6 +471,8 @@ class _StickmanRunAppState extends State<StickmanRunApp>
 
   @override
   void dispose() {
+    OnboardingController.instance.removeListener(_onOnboardingChanged);
+    TourReplaySignal.requests.removeListener(_onReplayRequested);
     WidgetsBinding.instance.removeObserver(this);
     _pageController.dispose();
     _backdropController.dispose();
@@ -181,6 +506,8 @@ class _StickmanRunAppState extends State<StickmanRunApp>
       theme: theme,
       // L3: pointer + keyboard unlock (keyboard-only web never fired
       // pointer events, leaving music gated forever).
+      // The coach overlay sits above the Navigator so its spotlight can
+      // follow real controls onto the Settings and button-editor routes.
       builder: (context, child) => Focus(
         autofocus: true,
         onKeyEvent: (_, __) {
@@ -192,15 +519,25 @@ class _StickmanRunAppState extends State<StickmanRunApp>
               AudioController.effectiveInstance.notifyUserInteraction(),
           onPointerUp: (_) =>
               AudioController.effectiveInstance.notifyUserInteraction(),
-          child: child,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (child != null) child,
+              _buildCoachTourOverlay(),
+            ],
+          ),
         ),
       ),
       navigatorKey: _navigatorKey,
       navigatorObservers: [_levelUpObserver],
       home: ListenableBuilder(
-        listenable: ScoreHistoryController.instance,
-        builder: (context, _) => Scaffold(
-          body: Stack(
+        listenable: Listenable.merge([
+          ScoreHistoryController.instance,
+          OnboardingController.instance,
+        ]),
+        builder: (context, _) {
+          return Scaffold(
+            body: Stack(
             children: [
               Positioned.fill(
                 child: CustomPaint(
@@ -218,7 +555,19 @@ class _StickmanRunAppState extends State<StickmanRunApp>
                 children: [
                   // Full-width header bar (level select page only).
                   if (_showLevelSelect)
-                    Positioned(top: 0, left: 0, right: 0, child: _BrandCard()),
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: _BrandCard(
+                        profileKey: _profileKey,
+                        shopKey: _shopKey,
+                        guideKey: _guideKey,
+                        soundKey: _soundKey,
+                        dailyKey: _dailyKey,
+                        settingsKey: _settingsKey,
+                      ),
+                    ),
                   // Main content — fills the screen so cards can grow as
                   // large as possible.
                   Positioned.fill(
@@ -262,8 +611,8 @@ class _StickmanRunAppState extends State<StickmanRunApp>
                             ),
                             const SizedBox(height: 28),
                             GestureDetector(
-                              onTap: () =>
-                                  setState(() => _showLevelSelect = true),
+                              key: const ValueKey('home-play'),
+                              onTap: _openHomePlay,
                               child: AnimatedBuilder(
                                 animation: _backdropController,
                                 builder: (context, _) {
@@ -305,6 +654,7 @@ class _StickmanRunAppState extends State<StickmanRunApp>
                             const SizedBox(height: 8),
                             Expanded(
                               child: Stack(
+                                key: _levelsKey,
                                 alignment: Alignment.center,
                                 children: [
                                   Positioned.fill(
@@ -353,6 +703,7 @@ class _StickmanRunAppState extends State<StickmanRunApp>
                                     child: Align(
                                       alignment: Alignment.centerLeft,
                                       child: _PressableScale(
+                                        key: _scoreHistoryKey,
                                         child: _CinematicOrbit(
                                           accent: const Color(0xFFFFD54F),
                                           child: IconButton(
@@ -379,6 +730,7 @@ class _StickmanRunAppState extends State<StickmanRunApp>
                                 ),
                                 _PressableScale(
                                   child: ElevatedButton.icon(
+                                    key: _playLevelKey,
                                     onPressed: () =>
                                         _pushGameScreen(_selectedLevel),
                                     icon: const Icon(
@@ -413,6 +765,7 @@ class _StickmanRunAppState extends State<StickmanRunApp>
                                     child: Align(
                                       alignment: Alignment.centerRight,
                                       child: _PressableScale(
+                                        key: _skillsKey,
                                         child: _CinematicOrbit(
                                           accent: const Color(0xFF4DD8FF),
                                           child: IconButton(
@@ -456,13 +809,30 @@ class _StickmanRunAppState extends State<StickmanRunApp>
                 ),
             ],
           ),
-        ),
+        );
+        },
       ),
     );
   }
 }
 
 class _BrandCard extends StatelessWidget {
+  final GlobalKey? profileKey;
+  final GlobalKey? shopKey;
+  final GlobalKey? guideKey;
+  final GlobalKey? soundKey;
+  final GlobalKey? dailyKey;
+  final GlobalKey? settingsKey;
+
+  const _BrandCard({
+    this.profileKey,
+    this.shopKey,
+    this.guideKey,
+    this.soundKey,
+    this.dailyKey,
+    this.settingsKey,
+  });
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -474,12 +844,13 @@ class _BrandCard extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.max,
         children: [
-          const _RunnerProfile(),
+          _RunnerProfile(profileKey: profileKey),
           const SizedBox(width: 12),
           const Spacer(),
           // Permanent coin wallet badge — always visible in the home header.
           // Tapping it opens the coin shop.
           _PressableScale(
+            key: shopKey,
             child: GestureDetector(
               onTap: () {
                 playUiTap();
@@ -537,6 +908,7 @@ class _BrandCard extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           IconButton(
+            key: guideKey,
             icon: const Icon(Icons.help_outline, color: Colors.white, size: 24),
             tooltip: 'How to Play',
             onPressed: () {
@@ -555,6 +927,7 @@ class _BrandCard extends StatelessWidget {
               // toggled vibrations only and music kept playing).
               final soundOn = s.musicEnabled || s.sfxEnabled;
               return IconButton(
+                key: soundKey,
                 icon: Icon(
                   soundOn ? Icons.volume_up : Icons.volume_off,
                   color: Colors.white,
@@ -569,6 +942,7 @@ class _BrandCard extends StatelessWidget {
             },
           ),
           IconButton(
+            key: dailyKey,
             icon: const Icon(
               Icons.local_fire_department,
               color: Colors.orangeAccent,
@@ -585,6 +959,7 @@ class _BrandCard extends StatelessWidget {
             },
           ),
           IconButton(
+            key: settingsKey,
             icon: const Icon(Icons.settings, color: Colors.white, size: 24),
             tooltip: 'Settings',
             onPressed: () {
@@ -609,6 +984,7 @@ class _PressableScale extends StatefulWidget {
   final double scale;
 
   const _PressableScale({
+    super.key,
     required this.child,
     this.scale = 0.9,
   });
@@ -744,7 +1120,9 @@ class _LevelUpObserver extends NavigatorObserver {
 /// Header profile chip: stickman avatar + rank label + neon progress bar +
 /// accumulated score caption. Replaces the old "STICKMAN RUN" brand badge.
 class _RunnerProfile extends StatelessWidget {
-  const _RunnerProfile();
+  final GlobalKey? profileKey;
+
+  const _RunnerProfile({this.profileKey});
 
   @override
   Widget build(BuildContext context) {
@@ -767,6 +1145,7 @@ class _RunnerProfile extends StatelessWidget {
 
         // Tapping the avatar (or the rank chip) opens the profile page.
         return GestureDetector(
+          key: profileKey,
           behavior: HitTestBehavior.opaque,
           onTap: () {
             playUiTap();
