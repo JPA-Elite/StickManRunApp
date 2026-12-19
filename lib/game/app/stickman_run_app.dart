@@ -666,9 +666,17 @@ class _StickmanRunAppState extends State<StickmanRunApp>
                                         controller: _pageController,
                                         itemCount: levels.length,
                                         onPageChanged: (index) {
+                                          final next =
+                                              levels[index].levelIndex;
+                                          if (next != _selectedLevel) {
+                                            final audio =
+                                                AudioController
+                                                    .effectiveInstance;
+                                            audio.notifyUserInteraction();
+                                            audio.play(SoundEffect.menuOpen);
+                                          }
                                           setState(
-                                            () => _selectedLevel =
-                                                levels[index].levelIndex,
+                                            () => _selectedLevel = next,
                                           );
                                         },
                                         itemBuilder: (context, index) {
