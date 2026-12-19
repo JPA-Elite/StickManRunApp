@@ -1,12 +1,12 @@
-# Stickman Run — Release Description (v1.0.1+2)
+# Stickman Run — Release Description (v1.0.3+3)
 
 ## Play Store metadata
 
 - **App name:** Stickman Run
 - **Package:** `com.stickmanrun.app`
-- **Version:** `1.0.1` (version code `2`)
+- **Version:** `1.0.3` (version code `3`)
 - **Category:** Games / Arcade (or Action)
-- **Release type:** Production update (replaces used version code 1)
+- **Release type:** Production update (replaces used version code 2)
 
 ## Short description (70 / 80 characters)
 
@@ -38,11 +38,16 @@ No account needed. Play offline — your scores, coins, skills, and settings sta
 
 Stickman Run is designed for landscape play. Ready to run?
 
-## Release notes — What's new in 1.0.1 (build 2)
+## Release notes — What's new in 1.0.3 (build 3)
 
-- Added quick access to Privacy Policy, Terms of Use, and support links from Settings
-- Improved external link handling
-- Stability and performance improvements
+- Added a guided coach tour on first launch. It explains the home screen, levels, skills, profile, and controls.
+- Added a live controls tutorial inside the game. It teaches JUMP, CRAWL, and SMASH step by step.
+- Added a tutorial whoosh sound and a replay option in Settings and the Stickman Guide.
+- Added first-visit hints on key screens.
+- Added a whoosh sound when you switch level cards.
+- Fixed tutorial popup text that showed double yellow underlines.
+- Updated the Button Placement preview. It now shows the same sprites as the main game.
+- Updated all visuals to use sprites. The stickman, obstacles, coins, and avatars now use sprite art everywhere.
 
 Run, smash, and climb the ranks!
 
