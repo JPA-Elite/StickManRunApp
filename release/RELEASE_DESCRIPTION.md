@@ -40,20 +40,13 @@ Stickman Run is designed for landscape play. Ready to run?
 
 ## Release notes — What's new in 1.0.4 (build 4)
 
-- Obstacles now have health. Hit an obstacle to damage it. It breaks only when its health reaches zero.
-- Damaged obstacles show a health bar and cracks. Living obstacles get knocked back and return from the right, so you can hit them again.
-- Added a cinematic break effect: a white flash, shock rings, radial streaks, more debris, and a short slow motion.
-- Ground obstacles tumble when knocked back. Air obstacles (fire jet, fireball, laser, bat, drone) bounce back instead of spinning.
-- Replaced the cartoon hit star with a realistic hit effect: dust puffs, sparks, and a small core flash.
-- Added the IRON FIST skill (+25 attack power per tier). SMASH MASTERY, COMBO RAMP, REBOUND, and OVERDRIVE now also raise attack power. 12 upgradeable skills in total.
-- Attack power now grows with your rank: 150 at ROOKIE, plus 50 for each rank above it (400 at LEGEND).
-- Profile now shows ATTACK POWER and RANK BONUS.
-- The Stickman Guide now lists the health of every obstacle. Its REPLAY TUTORIAL button returns to the guide when the tutorial ends.
-- GESTURES is now the default control scheme for new players. A saved BUTTONS choice is kept.
-- Skill details now show an animated sprite preview.
-- Fixed the stickman attack, run, and crawl sprites.
-- Reduced lag by limiting hit effects and debris at the same time.
-- Restyled the daily streak celebration screen.
+- Obstacles now have health bars and cracks. They break at zero health, knock back, and return.
+- New break effect: flash, shock rings, slow motion. New hit effect: dust and sparks.
+- Air obstacles bounce back. Ground obstacles tumble.
+- Added IRON FIST skill. 4 more skills now add attack power.
+- Attack power grows with rank. Profile shows ATTACK POWER and RANK BONUS.
+- Guide shows obstacle health. GESTURES is the default for new players.
+- Animated skill previews, sprite fixes, less lag.
 
 Run, smash, and climb the ranks!
 
