@@ -472,92 +472,98 @@ class _DailyStreakScreenState extends State<DailyStreakScreen>
   Widget _buildCelebration(int streak) {
     final reward = DailyStreakController.streakRewards[streak] ?? 0;
     return Positioned.fill(
-      child: IgnorePointer(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // Dim backdrop.
-            AnimatedBuilder(
-              animation: _celebrationController,
-              builder: (context, _) {
-                final v = _celebrationController.value;
-                final fade = v > 0.7 ? (1.0 - (v - 0.7) / 0.3).clamp(0.0, 1.0) : 1.0;
-                return Container(
-                  color: Colors.black.withValues(alpha: 0.7 * fade),
-                );
-              },
-            ),
-            // Celebrating banner.
-            Center(
-              child: AnimatedBuilder(
+      // Mounted above the Scaffold, so wrap in a transparent Material to
+      // inherit the normal text style instead of the fallback error style
+      // (yellow double underline under every line).
+      child: Material(
+        type: MaterialType.transparency,
+        child: IgnorePointer(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Dim backdrop.
+              AnimatedBuilder(
                 animation: _celebrationController,
                 builder: (context, _) {
                   final v = _celebrationController.value;
-                  final scale = Curves.elasticOut.transform(v);
                   final fade = v > 0.7 ? (1.0 - (v - 0.7) / 0.3).clamp(0.0, 1.0) : 1.0;
-                  return Opacity(
-                    opacity: fade,
-                    child: Transform.scale(
-                      scale: 0.5 + scale,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF140B24),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: Colors.orangeAccent, width: 2),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.orangeAccent.withValues(alpha: 0.5),
-                              blurRadius: 20,
-                              spreadRadius: 2,
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.local_fire_department,
-                              color: Colors.orangeAccent,
-                              size: 48,
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              '$streak DAY STREAK!',
-                              style: const TextStyle(
-                                color: Colors.orangeAccent,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 20,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            CoinText(
-                              'MILESTONE BONUS: +$reward◆',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 16,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'KEEP IT UP!',
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.7),
-                                fontWeight: FontWeight.w700,
-                                fontSize: 12,
-                                letterSpacing: 1.2,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                  return Container(
+                    color: Colors.black.withValues(alpha: 0.7 * fade),
                   );
                 },
               ),
-            ),
-          ],
+              // Celebrating banner.
+              Center(
+                child: AnimatedBuilder(
+                  animation: _celebrationController,
+                  builder: (context, _) {
+                    final v = _celebrationController.value;
+                    final scale = Curves.elasticOut.transform(v);
+                    final fade = v > 0.7 ? (1.0 - (v - 0.7) / 0.3).clamp(0.0, 1.0) : 1.0;
+                    return Opacity(
+                      opacity: fade,
+                      child: Transform.scale(
+                        scale: 0.5 + scale,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF140B24),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: Colors.orangeAccent, width: 2),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.orangeAccent.withValues(alpha: 0.5),
+                                blurRadius: 20,
+                                spreadRadius: 2,
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.local_fire_department,
+                                color: Colors.orangeAccent,
+                                size: 48,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                '$streak DAY STREAK!',
+                                style: const TextStyle(
+                                  color: Colors.orangeAccent,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 20,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              CoinText(
+                                'MILESTONE BONUS: +$reward◆',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 16,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'KEEP IT UP!',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.7),
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                  letterSpacing: 1.2,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
