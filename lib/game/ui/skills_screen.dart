@@ -6,6 +6,7 @@ import '../audio/audio_controller.dart';
 import '../audio/sound_effects.dart';
 import '../settings/legendary_defs.dart';
 import 'coin_amount.dart';
+import 'skill_demo_preview.dart';
 import '../settings/skill_controller.dart';
 import '../settings/skill_defs.dart';
 import 'shop_screen.dart';
@@ -576,7 +577,7 @@ class _SkillCard extends StatelessWidget {
         ? const Color(0xFF4DD8FF)
         : const Color(0xFFFFD700);
 
-    return Container(
+    final Widget cardBody = Container(
       margin: EdgeInsets.zero,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -704,6 +705,15 @@ class _SkillCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        _playSkillTap();
+        _openStandardCardPreview(context, def);
+      },
+      child: cardBody,
     );
   }
 }
@@ -1013,14 +1023,23 @@ class _LegendaryCard extends StatelessWidget {
       ),
     );
 
-    if (!highlighted) return card;
+    final Widget tappableCard = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        _playSkillTap();
+        _openLegendaryCardPreview(context, def);
+      },
+      child: card,
+    );
+
+    if (!highlighted) return tappableCard;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 1.0, end: 1.05),
       duration: const Duration(milliseconds: 600),
       curve: Curves.easeOutCubic,
       builder: (context, value, child) =>
           Transform.scale(scale: value, child: child),
-      child: card,
+      child: tappableCard,
     );
   }
 }
@@ -1122,6 +1141,188 @@ String _legendaryTierSummary(LegendaryDef def, int tier) {
       '${def.cooldownSec(tier).toStringAsFixed(0)}s cooldown$dmg';
 }
 
+List<_UpgradeTier> _standardUpgradeTiers(SkillDef def, int tier) {
+  return [
+    for (var l = 1; l <= def.maxTier; l++)
+      _UpgradeTier(
+        level: l,
+        summary: _standardTierSummary(def.id, l),
+        cost: l > tier ? def.costs[l - 1] : null,
+        owned: l <= tier,
+        isNext: l == tier + 1,
+      ),
+  ];
+}
+
+List<_UpgradeTier> _legendaryBuyTiers(LegendaryDef def) {
+  return [
+    for (var l = 1; l <= def.maxTier; l++)
+      _UpgradeTier(
+        level: l,
+        summary: _legendaryTierSummary(def, l),
+        cost: def.costs[l - 1],
+        owned: false,
+        isNext: l == 1,
+      ),
+  ];
+}
+
+List<_UpgradeTier> _legendaryUpgradeTiers(LegendaryDef def, int tier) {
+  return [
+    for (var l = 1; l <= def.maxTier; l++)
+      _UpgradeTier(
+        level: l,
+        summary: _legendaryTierSummary(def, l),
+        cost: l > tier ? def.costs[l - 1] : null,
+        owned: l <= tier,
+        isNext: l == tier + 1,
+      ),
+  ];
+}
+
+/// Shows the processing dialog for ~1s while [action] runs, then shows the
+/// success modal via [onSuccess] when it succeeds. Used by card-tap preview
+/// purchases (the button purchase path lives in [_AsyncActionButton]).
+Future<void> _runSkillPurchaseFlow(
+  BuildContext context, {
+  required Future<bool> Function() action,
+  required Future<void> Function() onSuccess,
+}) async {
+  if (!context.mounted) return;
+  final navigator = Navigator.of(context);
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => const _ProcessingDialog(),
+  );
+  final minHold = Future<void>.delayed(const Duration(seconds: 1));
+  bool ok;
+  try {
+    ok = await action();
+  } finally {
+    await minHold;
+  }
+  if (navigator.canPop()) navigator.pop();
+  if (ok && context.mounted) {
+    await onSuccess();
+  }
+}
+
+/// Opens the standard skill preview modal when the card body itself is tapped.
+/// The modal contains the animated demo + the same tier ladder as the upgrade
+/// confirmation; confirming from it runs the purchase flow.
+Future<void> _openStandardCardPreview(
+  BuildContext context,
+  SkillDef def,
+) async {
+  final sc = SkillController.instance;
+  final tier = sc.tierOf(def.id);
+  final isMaxed = sc.isMaxed(def.id);
+  final cost = isMaxed ? null : sc.nextCost(def.id);
+  final accent = def.isCombo
+      ? const Color(0xFF4DD8FF)
+      : const Color(0xFFFFD700);
+  final confirmed = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _UpgradeInfoDialog(
+      icon: def.icon,
+      name: def.name,
+      description: def.description,
+      accent: accent,
+      cost: cost,
+      canAfford: cost != null && sc.wallet >= cost,
+      tiers: _standardUpgradeTiers(def, tier),
+      demo: SkillDemoPreview.standard(def.id),
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  await _runSkillPurchaseFlow(
+    context,
+    action: () => SkillController.instance.upgrade(def.id),
+    onSuccess: () async {
+      if (!context.mounted) return;
+      final newTier = SkillController.instance.tierOf(def.id);
+      await _showSuccessModal(
+        context,
+        icon: def.icon,
+        title: 'UPGRADED!',
+        message: '${def.name} is now Tier $newTier.',
+        accent: accent,
+      );
+    },
+  );
+}
+
+/// Opens the legendary card preview modal when the card body is tapped:
+/// unowned cards show BUY + the tier ladder, owned cards show UPGRADE, and
+/// maxed cards show a read-only preview with a CLOSE button.
+Future<void> _openLegendaryCardPreview(
+  BuildContext context,
+  LegendaryDef def,
+) async {
+  final sc = SkillController.instance;
+  final owned = sc.hasLegendary(def.id);
+  final tier = owned ? sc.legendaryTierOf(def.id) : 0;
+  final isMaxed = owned && sc.legendaryIsMaxed(def.id);
+  final cost = !owned
+      ? def.cost
+      : (isMaxed ? null : sc.legendaryNextCost(def.id));
+  final accent = owned ? const Color(0xFFFFD700) : const Color(0xFFFF5C8A);
+  final confirmed = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _UpgradeInfoDialog(
+      icon: def.icon,
+      name: def.name,
+      description: def.description,
+      accent: accent,
+      cost: cost,
+      canAfford: cost != null && sc.wallet >= cost,
+      confirmLabel: owned ? 'UPGRADE' : 'BUY',
+      tiers: owned
+          ? _legendaryUpgradeTiers(def, tier)
+          : _legendaryBuyTiers(def),
+      demo: SkillDemoPreview.legendary(def.id),
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  if (!owned) {
+    await _runSkillPurchaseFlow(
+      context,
+      action: () => SkillController.instance.purchase(def.id),
+      onSuccess: () async {
+        if (!context.mounted) return;
+        await _showSuccessModal(
+          context,
+          icon: def.icon,
+          title: 'OWNED!',
+          message:
+              'Bought ${def.name} for ${def.cost}◆ — '
+              'use it in your next run.',
+          accent: const Color(0xFFFF5C8A),
+        );
+      },
+    );
+  } else {
+    await _runSkillPurchaseFlow(
+      context,
+      action: () => SkillController.instance.upgradeLegendary(def.id),
+      onSuccess: () async {
+        if (!context.mounted) return;
+        final newTier = SkillController.instance.legendaryTierOf(def.id);
+        await _showSuccessModal(
+          context,
+          icon: def.icon,
+          title: 'UPGRADED!',
+          message: '${def.name} is now Level ${newTier + 1}.',
+          accent: const Color(0xFFFFD700),
+        );
+      },
+    );
+  }
+}
+
 /// Shows the upgrade preview dialog for a standard skill; resolves true only
 /// when the player confirms the purchase from inside the dialog.
 Future<bool> _confirmStandardUpgrade(BuildContext context, SkillDef def) async {
@@ -1142,16 +1343,8 @@ Future<bool> _confirmStandardUpgrade(BuildContext context, SkillDef def) async {
       accent: accent,
       cost: cost,
       canAfford: sc.wallet >= cost,
-      tiers: [
-        for (var l = 1; l <= def.maxTier; l++)
-          _UpgradeTier(
-            level: l,
-            summary: _standardTierSummary(def.id, l),
-            cost: l > tier ? def.costs[l - 1] : null,
-            owned: l <= tier,
-            isNext: l == tier + 1,
-          ),
-      ],
+      tiers: _standardUpgradeTiers(def, tier),
+      demo: SkillDemoPreview.standard(def.id),
     ),
   );
   return confirmed ?? false;
@@ -1177,16 +1370,8 @@ Future<bool> _confirmLegendaryUpgrade(
       accent: const Color(0xFFFFD700),
       cost: cost,
       canAfford: sc.wallet >= cost,
-      tiers: [
-        for (var l = 1; l <= def.maxTier; l++)
-          _UpgradeTier(
-            level: l,
-            summary: _legendaryTierSummary(def, l),
-            cost: l > tier ? def.costs[l - 1] : null,
-            owned: l <= tier,
-            isNext: l == tier + 1,
-          ),
-      ],
+      tiers: _legendaryUpgradeTiers(def, tier),
+      demo: SkillDemoPreview.legendary(def.id),
     ),
   );
   return confirmed ?? false;
@@ -1212,32 +1397,29 @@ Future<bool> _confirmLegendaryBuy(
       cost: cost,
       canAfford: sc.wallet >= cost,
       confirmLabel: 'BUY',
-      tiers: [
-        for (var l = 1; l <= def.maxTier; l++)
-          _UpgradeTier(
-            level: l,
-            summary: _legendaryTierSummary(def, l),
-            cost: def.costs[l - 1],
-            owned: false,
-            isNext: l == 1,
-          ),
-      ],
+      tiers: _legendaryBuyTiers(def),
+      demo: SkillDemoPreview.legendary(def.id),
     ),
   );
   return confirmed ?? false;
 }
 
-/// Upgrade preview dialog: shows the full tier ladder — what each level
-/// grants and what it costs — with the next purchasable level highlighted,
-/// plus CANCEL / UPGRADE actions so the player confirms before spending.
+/// Upgrade preview dialog: animated skill demo on the right, and the full
+/// tier ladder — what each level grants and what it costs — with the next
+/// purchasable level highlighted, plus CANCEL / UPGRADE actions so the player
+/// confirms before spending. A null [cost] renders a read-only preview with a
+/// single CLOSE action (maxed skills / card taps).
 class _UpgradeInfoDialog extends StatelessWidget {
   final String icon;
   final String name;
   final String description;
   final Color accent;
-  final int cost;
+  final int? cost;
   final bool canAfford;
   final List<_UpgradeTier> tiers;
+
+  /// Animated demo widget shown beside the upgrade information.
+  final Widget demo;
 
   /// Action label on the confirm button (`UPGRADE` for upgrades, `BUY` for
   /// first-time legendary purchases).
@@ -1251,6 +1433,7 @@ class _UpgradeInfoDialog extends StatelessWidget {
     required this.cost,
     required this.canAfford,
     required this.tiers,
+    required this.demo,
     this.confirmLabel = 'UPGRADE',
   });
 
@@ -1258,136 +1441,196 @@ class _UpgradeInfoDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return Dialog(
       backgroundColor: _modalBg,
+      insetPadding: const EdgeInsets.all(12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(_modalRadius),
         side: const BorderSide(color: _modalBorder, width: _modalBorderWidth),
       ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.18),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: accent.withValues(alpha: 0.6)),
-                  ),
-                  child: Text(
-                    icon,
-                    style: TextStyle(
-                      color: accent,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    name,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 14,
-                      letterSpacing: 0.8,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              description,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.7),
-                fontSize: 11,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'UPGRADE TIERS',
-              style: TextStyle(
-                color: accent,
-                fontWeight: FontWeight.w900,
-                fontSize: 10,
-                letterSpacing: 1.2,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Flexible(
-              child: SingleChildScrollView(
-                child: Column(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final maxW = constraints.maxWidth;
+          final maxH = constraints.maxHeight;
+          final sideBySide = maxW >= 540;
+          if (sideBySide) {
+            final contentW = maxW > 760 ? 760.0 : maxW;
+            final contentH = maxH > 360 ? 360.0 : maxH;
+            final compact = contentH < 350;
+            return SizedBox(
+              width: contentW,
+              height: contentH,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final t in tiers)
-                      _UpgradeTierRow(tier: t, accent: accent),
+                    Expanded(
+                      flex: 11,
+                      child: _buildInfoColumn(
+                        context,
+                        compact: compact,
+                        fillHeight: true,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(flex: 9, child: demo),
                   ],
                 ),
               ),
+            );
+          }
+
+          // Narrow/portrait fallback: demo above the upgrade info, whole
+          // dialog scrollable so nothing can overflow on short screens.
+          final demoHeight = (maxW * 0.56).clamp(140.0, 230.0);
+          return ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 520, maxHeight: maxH),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(height: demoHeight, child: demo),
+                  const SizedBox(height: 12),
+                  _buildInfoColumn(context, compact: true, fillHeight: false),
+                ],
+              ),
             ),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildInfoColumn(
+    BuildContext context, {
+    required bool compact,
+    required bool fillHeight,
+  }) {
+    final tierRows = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final t in tiers) _UpgradeTierRow(tier: t, accent: accent),
+      ],
+    );
+
+    final buttonLabel = cost == null ? 'CLOSE' : 'CANCEL';
+    final actionRow = Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(0, 36),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          ),
+          child: Text(
+            buttonLabel,
+            style: const TextStyle(
+              color: Colors.white70,
+              fontWeight: FontWeight.w800,
+              fontSize: 12,
+              letterSpacing: 1,
+            ),
+          ),
+        ),
+        if (cost != null) ...[
+          const SizedBox(width: 8),
+          ElevatedButton(
+            onPressed: canAfford ? () => Navigator.of(context).pop(true) : null,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: accent,
+              foregroundColor: Colors.black,
+              disabledBackgroundColor: Colors.white.withValues(alpha: 0.08),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  child: const Text(
-                    'CANCEL',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
-                      letterSpacing: 1,
-                    ),
-                  ),
+                CoinIcon(
+                  size: 12,
+                  color: canAfford ? Colors.black : Colors.white,
                 ),
-                const SizedBox(width: 8),
-                ElevatedButton(
-                  onPressed: canAfford
-                      ? () => Navigator.of(context).pop(true)
-                      : null,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: accent,
-                    foregroundColor: Colors.black,
-                    disabledBackgroundColor: Colors.white.withValues(
-                      alpha: 0.08,
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 9,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      CoinIcon(
-                        size: 12,
-                        color: canAfford ? Colors.black : Colors.white,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '$confirmLabel $cost',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
+                const SizedBox(width: 4),
+                Text(
+                  '$confirmLabel ${cost!}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 12,
                   ),
                 ),
               ],
             ),
+          ),
+        ],
+      ],
+    );
+
+    return Column(
+      mainAxisSize: fillHeight ? MainAxisSize.max : MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.18),
+                shape: BoxShape.circle,
+                border: Border.all(color: accent.withValues(alpha: 0.6)),
+              ),
+              child: Text(
+                icon,
+                style: TextStyle(
+                  color: accent,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                name,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 14,
+                  letterSpacing: 0.8,
+                ),
+              ),
+            ),
           ],
         ),
-      ),
+        SizedBox(height: compact ? 5 : 8),
+        Text(
+          description,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.7),
+            fontSize: 11,
+            height: 1.35,
+          ),
+        ),
+        SizedBox(height: compact ? 8 : 12),
+        Text(
+          'UPGRADE TIERS',
+          style: TextStyle(
+            color: accent,
+            fontWeight: FontWeight.w900,
+            fontSize: 10,
+            letterSpacing: 1.2,
+          ),
+        ),
+        SizedBox(height: compact ? 4 : 6),
+        if (fillHeight)
+          Expanded(child: SingleChildScrollView(child: tierRows))
+        else
+          tierRows,
+        SizedBox(height: compact ? 6 : 12),
+        actionRow,
+      ],
     );
   }
 }

@@ -20,6 +20,13 @@ class StickmanRunPainter extends CustomPainter {
   final Map<String, ui.Image> sprites;
   final Map<String, Color> spriteColors;
 
+  /// When false the top HUD plates, life bar and combo plaque are omitted.
+  /// Used by preview thumbnails/demos that should focus on the action.
+  final bool showHud;
+
+  /// When false the level title + distance readout are omitted (previews).
+  final bool showLevelLabel;
+
   StickmanRunPainter({
     super.repaint,
     required this.snapshot,
@@ -30,6 +37,8 @@ class StickmanRunPainter extends CustomPainter {
     this.highContrast = false,
     this.sprites = const {},
     this.spriteColors = const {},
+    this.showHud = true,
+    this.showLevelLabel = true,
   });
 
   /// Run sprite sizing: the sheet figures are near-square, so at the full
@@ -172,7 +181,7 @@ class StickmanRunPainter extends CustomPainter {
       );
     }
 
-    _drawLevelLabel(canvas);
+    if (showLevelLabel) _drawLevelLabel(canvas);
 
     // Order: background obstacles first, then foreground.
     final obstacles = snapshot.obstacles.toList()
@@ -268,7 +277,8 @@ class StickmanRunPainter extends CustomPainter {
     // HUD ornaments (top-right).
     // Hide HUD when the overlay is showing (ready/game-over/level-complete)
     // to prevent SCORE/COINS from overlapping the overlay card.
-    if (snapshot.status == GameStatus.running &&
+    if (showHud &&
+        snapshot.status == GameStatus.running &&
         snapshot.entranceCinematicSec <= 0) {
       _drawHud(canvas, groundY: groundY);
       _drawLifeBar(canvas, groundY: groundY);
@@ -2963,6 +2973,8 @@ class StickmanRunPainter extends CustomPainter {
         oldDelegate.level != level ||
         oldDelegate.stickmanColor != stickmanColor ||
         oldDelegate.highContrast != highContrast ||
+        oldDelegate.showHud != showHud ||
+        oldDelegate.showLevelLabel != showLevelLabel ||
         !identical(oldDelegate.sprites, sprites) ||
         !identical(oldDelegate.spriteColors, spriteColors);
   }
