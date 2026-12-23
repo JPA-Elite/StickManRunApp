@@ -84,6 +84,10 @@ class Obstacle {
   /// edge after a hit. Resets to 0 when it lands so it scrolls back upright.
   final double knockSpin;
 
+  /// Distance (px) flown during knockback. Air obstacles use this to bounce
+  /// up and down along the flight path instead of spinning.
+  final double knockDist;
+
   /// Seconds remaining to show the health bar (counts down after a hit).
   final double barSec;
 
@@ -103,6 +107,7 @@ class Obstacle {
     this.cracks = 0,
     this.knockVx = 0,
     this.knockSpin = 0,
+    this.knockDist = 0,
     this.barSec = 0,
   });
 
@@ -128,6 +133,7 @@ class Obstacle {
     int? cracks,
     double? knockVx,
     double? knockSpin,
+    double? knockDist,
     double? barSec,
   }) {
     return Obstacle(
@@ -146,6 +152,7 @@ class Obstacle {
       cracks: cracks ?? this.cracks,
       knockVx: knockVx ?? this.knockVx,
       knockSpin: knockSpin ?? this.knockSpin,
+      knockDist: knockDist ?? this.knockDist,
       barSec: barSec ?? this.barSec,
     );
   }
@@ -193,6 +200,38 @@ class ObstacleHitFx {
       damage: damage,
       killed: killed,
       legendary: legendary,
+      obstacleType: obstacleType,
+    );
+  }
+}
+
+/// One cinematic burst shown where an obstacle breaks: a bright flash, an
+/// expanding material-colored ring and flying streaks.
+@immutable
+class ObstacleDeathFx {
+  final double x;
+  final double y;
+  final double remainingSec;
+  final double totalSec;
+  final double radius;
+  final ObstacleType obstacleType;
+
+  const ObstacleDeathFx({
+    required this.x,
+    required this.y,
+    required this.remainingSec,
+    this.totalSec = 0.45,
+    required this.radius,
+    required this.obstacleType,
+  });
+
+  ObstacleDeathFx copyWith({double? remainingSec}) {
+    return ObstacleDeathFx(
+      x: x,
+      y: y,
+      remainingSec: remainingSec ?? this.remainingSec,
+      totalSec: totalSec,
+      radius: radius,
       obstacleType: obstacleType,
     );
   }

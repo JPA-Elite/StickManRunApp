@@ -223,6 +223,9 @@ class StickmanRunPainter extends CustomPainter {
     // Smash debris particles.
     _drawSmashDebris(canvas);
 
+    // Cinematic bursts where obstacles broke.
+    _drawObstacleDeaths(canvas);
+
     // Floating score popups.
     _drawSmashScorePopups(canvas);
 
@@ -2251,25 +2254,32 @@ class StickmanRunPainter extends CustomPainter {
       drawH = src.height * scale;
     }
 
+    // Air obstacles bounce up and down while knocked back instead of spinning.
+    final bounce = _airKnockBounce(o);
     final dst = Rect.fromLTWH(
       o.x + (boxW - drawW) / 2,
-      ground
-          ? o.y +
-                boxH -
-                drawH +
-                (o.type == ObstacleType.rollingRock ? boxH * 0.12 : boxH * 0.1)
-          : o.y + (boxH - drawH) / 2,
+      (ground
+              ? o.y +
+                    boxH -
+                    drawH +
+                    (o.type == ObstacleType.rollingRock
+                        ? boxH * 0.12
+                        : boxH * 0.1)
+              : o.y + (boxH - drawH) / 2) +
+          bounce,
       drawW,
       drawH,
     );
 
     // Draw rotation plus the realistic tumble while flying back right after a
-    // surviving hit.
-    final rotation = o.rotation + o.knockSpin;
+    // surviving hit. Air obstacles never tumble.
+    final rotation = StickmanRunEngine.isAirObstacle(o.type)
+        ? o.rotation
+        : o.rotation + o.knockSpin;
     canvas.save();
     if (rotation != 0) {
       final cx = o.x + boxW / 2;
-      final cy = o.y + boxH / 2;
+      final cy = o.y + boxH / 2 + bounce;
       canvas.translate(cx, cy);
       canvas.rotate(rotation);
       canvas.translate(-cx, -cy);
@@ -2350,6 +2360,98 @@ class StickmanRunPainter extends CustomPainter {
     }
     _damageTextCache[key] = tp;
     return tp;
+  }
+
+  /// Vertical bounce offset (negative is up) for an air obstacle that is
+  /// flying back after a hit. The hops shrink as the obstacle travels.
+  double _airKnockBounce(Obstacle o) {
+    if (o.knockDist <= 0 || !StickmanRunEngine.isAirObstacle(o.type)) {
+      return 0;
+    }
+    const hopLen = 42.0;
+    final phase = (o.knockDist / hopLen) % 1.0;
+    final decay = exp(-o.knockDist / 300.0);
+    final amp = 24.0 + 20.0 * decay;
+    return -sin(phase * pi) * amp;
+  }
+
+  /// Draws eye-catching cinematic bursts where obstacles break: a bright
+  /// flash, expanding material-colored shock rings and flying streaks.
+  void _drawObstacleDeaths(Canvas canvas) {
+    final bursts = snapshot.obstacleDeaths;
+    if (bursts.isEmpty) return;
+    for (final f in bursts) {
+      if (f.x < -140 || f.x > width + 140) continue;
+      final total = f.totalSec <= 0 ? 0.45 : f.totalSec;
+      final t = (1 - f.remainingSec / total).clamp(0.0, 1.0);
+      final fade = (1 - t).clamp(0.0, 1.0);
+      if (fade <= 0.01) continue;
+      final c = Offset(f.x, f.y);
+      final base = _spriteFill(f.obstacleType);
+      final color = Color.lerp(base, Colors.white, 0.35)!;
+      final maxR = max(24.0, f.radius * 0.9);
+      final ease = Curves.easeOut.transform(t);
+
+      // Hot core flash: strongest at the start, then collapses.
+      final flash = (1.0 - (t / 0.35)).clamp(0.0, 1.0);
+      if (flash > 0.01) {
+        canvas.drawCircle(
+          c,
+          maxR * (0.35 + 0.5 * ease),
+          Paint()
+            ..color = color.withValues(alpha: 0.40 * flash),
+        );
+        canvas.drawCircle(
+          c,
+          maxR * (0.20 + 0.3 * ease),
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.85 * flash),
+        );
+      }
+
+      // Expanding shock rings: a bright white inner ring and a wider colored
+      // ring chasing behind it.
+      final ringR = maxR * (0.25 + 1.3 * ease);
+      canvas.drawCircle(
+        c,
+        ringR,
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.75 * fade)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (4.0 * (1 - t)).clamp(0.8, 4.0),
+      );
+      canvas.drawCircle(
+        c,
+        ringR * 1.20,
+        Paint()
+          ..color = color.withValues(alpha: 0.45 * fade)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (6.0 * (1 - t)).clamp(0.8, 6.0),
+      );
+
+      // Fast radial streaks blasting out of the break point.
+      final streakT = (t / 0.6).clamp(0.0, 1.0);
+      if (streakT < 1.0) {
+        final streakA = (1.0 - streakT) * 0.9;
+        final paint = Paint()
+          ..color = Colors.white.withValues(alpha: streakA)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2 * (1.0 - streakT) + 0.5
+          ..strokeCap = StrokeCap.round;
+        const count = 10;
+        final seed = f.x * 0.031 + f.y * 0.017;
+        for (var i = 0; i < count; i++) {
+          final a = seed + i * (2 * pi / count) + sin(seed + i) * 0.22;
+          final inner = maxR * (0.42 + 0.5 * streakT);
+          final outer = inner + maxR * (0.30 + 0.5 * (1.0 - streakT));
+          canvas.drawLine(
+            Offset(c.dx + cos(a) * inner, c.dy + sin(a) * inner),
+            Offset(c.dx + cos(a) * outer, c.dy + sin(a) * outer),
+            paint,
+          );
+        }
+      }
+    }
   }
 
   /// Draws hit reactions on obstacles: a short dust and spark burst at the

@@ -96,6 +96,9 @@ class StickmanRunSnapshot {
   /// Hit reactions on obstacles: dust/spark bursts + floating damage numbers.
   final List<ObstacleHitFx> hitFx;
 
+  /// Cinematic bursts shown where obstacles break.
+  final List<ObstacleDeathFx> obstacleDeaths;
+
   /// Remaining seconds of the per-hit camera shake (0 when calm).
   final double hitShakeSec;
 
@@ -161,6 +164,7 @@ class StickmanRunSnapshot {
     required this.smashDebris,
     required this.smashScorePopups,
     this.hitFx = const [],
+    this.obstacleDeaths = const [],
     this.hitShakeSec = 0,
     this.hitShakePower = 0,
     required this.timeSec,
@@ -326,8 +330,11 @@ class StickmanRunEngine {
   final List<SmashScorePopup> _smashScorePopups = [];
 
   // --- Obstacle health + hit reaction state ---
-  /// Impact stars + damage numbers spawned by hits.
+  /// Dust/spark bursts + damage numbers spawned by hits.
   final List<ObstacleHitFx> _hitFx = [];
+
+  /// Cinematic bursts spawned when obstacles break.
+  final List<ObstacleDeathFx> _obstacleDeaths = [];
 
   /// Remaining seconds of the per-hit freeze (all motion paused).
   double _hitFreezeSec = 0;
@@ -367,6 +374,15 @@ class StickmanRunEngine {
   /// at once drop the oldest so the screen stays readable and paint stays
   /// cheap.
   static const int _maxHitFx = 10;
+
+  /// Cap on live obstacle death bursts.
+  static const int _maxObstacleDeaths = 12;
+
+  /// Life of an obstacle death burst.
+  static const double _deathFxDurationSec = 0.45;
+
+  /// Short slow motion added on a killing blow (real seconds).
+  static const double _slowMoKillSec = 0.045;
 
   /// Cap on live smash debris particles.
   static const int _maxSmashDebris = 140;
@@ -409,6 +425,25 @@ class StickmanRunEngine {
   /// smaller radius gives more spins over the same flight distance.
   static double _knockSpinRadius(Obstacle o) =>
       max(10.0, o.width * 0.35 + o.height * 0.20);
+
+  /// Air obstacles do not spin when knocked back. They bounce along the
+  /// flight path instead.
+  static bool isAirObstacle(ObstacleType type) {
+    switch (type) {
+      case ObstacleType.fireJet:
+      case ObstacleType.fireball:
+      case ObstacleType.laser:
+      case ObstacleType.bat:
+      case ObstacleType.drone:
+        return true;
+      case ObstacleType.spike:
+      case ObstacleType.cactus:
+      case ObstacleType.rollingRock:
+      case ObstacleType.stalagmite:
+      case ObstacleType.pendulumMine:
+        return false;
+    }
+  }
 
   /// Knockback flight speed (px/s) to the far right edge when an obstacle
   /// survives a hit: light 2200, medium 1800, heavy 1500.
@@ -684,6 +719,7 @@ class StickmanRunEngine {
       smashDebris: List.unmodifiable(_smashDebris),
       smashScorePopups: List.unmodifiable(_smashScorePopups),
       hitFx: List.unmodifiable(_hitFx),
+      obstacleDeaths: List.unmodifiable(_obstacleDeaths),
       hitShakeSec: _hitShakeSec,
       hitShakePower: _hitShakeDur > 0
           ? _hitShakeAmp * (_hitShakeSec / _hitShakeDur).clamp(0.0, 1.0)
@@ -777,6 +813,7 @@ class StickmanRunEngine {
     _smashDebris.clear();
     _smashScorePopups.clear();
     _hitFx.clear();
+    _obstacleDeaths.clear();
     _goldRushHitIds.clear();
     _hitFreezeSec = 0;
     _hitShakeSec = 0;
@@ -1119,21 +1156,58 @@ class StickmanRunEngine {
 
     if (legendary) {
       _slowMoRealSec = max(_slowMoRealSec, _slowMoLegendarySec);
+    } else if (killed) {
+      // A killing blow gets a tiny slow-mo beat so the break reads clearly.
+      _slowMoRealSec = max(_slowMoRealSec, _slowMoKillSec);
     }
 
-    if (killed) return true;
+    if (killed) {
+      _spawnObstacleDeath(o, cx, cy);
+      return true;
+    }
 
     _obstacles[index] = o.copyWith(
       hp: newHp,
       cracks: min(3, o.cracks + 1),
       hitFlashSec: _hitFlashSec,
       barSec: _healthBarShowSec,
-      // Knockback: fly back to the far right edge with a realistic tumble
-      // (both handled in _updateWorld).
+      // Knockback: fly back to the far right edge. Ground obstacles tumble;
+      // air obstacles bounce without spinning (both handled in _updateWorld).
       knockVx: _knockBackSpeed(o.type),
       knockSpin: 0,
+      knockDist: 0,
     );
     return false;
+  }
+
+  /// Spawns a cinematic death burst at an obstacle's center when it breaks.
+  void _spawnObstacleDeath(Obstacle o, double cx, double cy) {
+    if (_obstacleDeaths.length >= _maxObstacleDeaths) {
+      _obstacleDeaths.removeAt(0);
+    }
+    _obstacleDeaths.add(
+      ObstacleDeathFx(
+        x: cx,
+        y: cy,
+        remainingSec: _deathFxDurationSec,
+        totalSec: _deathFxDurationSec,
+        radius: max(o.width, o.height),
+        obstacleType: o.type,
+      ),
+    );
+  }
+
+  /// Decays the death bursts.
+  void _updateObstacleDeaths(double dtSec) {
+    for (var i = _obstacleDeaths.length - 1; i >= 0; i--) {
+      final f = _obstacleDeaths[i];
+      final rem = f.remainingSec - dtSec;
+      if (rem <= 0) {
+        _obstacleDeaths.removeAt(i);
+        continue;
+      }
+      _obstacleDeaths[i] = f.copyWith(remainingSec: rem);
+    }
   }
 
   /// Decays the hit bursts + damage numbers.
@@ -1617,7 +1691,7 @@ class StickmanRunEngine {
   /// Spawns particle debris at the obstacle's center for the shatter effect.
   /// Debris flies outward in the direction from the stickman toward the obstacle.
   void _spawnSmashDebris(Obstacle o) {
-    const debrisCount = 10;
+    const debrisCount = 14;
     // Drop the oldest particles when a big area hit would push the list past
     // the cap, so debris paint never grows without bound.
     if (_smashDebris.length + debrisCount > _maxSmashDebris) {
@@ -1639,15 +1713,15 @@ class StickmanRunEngine {
       // Spread debris ±72° around the stickman→obstacle direction.
       final spread = (_rng.nextDouble() - 0.5) * pi * 0.8;
       final angle = baseAngle + spread;
-      final speed = 180 + _rng.nextDouble() * 420;
+      final speed = 220 + _rng.nextDouble() * 480;
       _smashDebris.add(
         SmashDebris(
           x: cx,
           y: cy,
           vx: cos(angle) * speed,
           vy: sin(angle) * speed,
-          remainingSec: 0.3 + _rng.nextDouble() * 0.2,
-          size: 3.0 + _rng.nextDouble() * 7.0,
+          remainingSec: 0.34 + _rng.nextDouble() * 0.24,
+          size: 3.0 + _rng.nextDouble() * 8.0,
           obstacleType: o.type,
         ),
       );
@@ -1791,6 +1865,7 @@ class StickmanRunEngine {
     _updateSmashDebris(dtSec);
     _updateSmashScorePopups(dtSec);
     _updateHitFx(dtSec);
+    _updateObstacleDeaths(dtSec);
 
     _recomputeSpawnCadence();
 
@@ -1938,30 +2013,42 @@ class StickmanRunEngine {
       double nextX;
       var nextKnockVx = o.knockVx;
       var nextKnockSpin = o.knockSpin;
+      var nextKnockDist = o.knockDist;
       if (o.knockVx > 0) {
         // A hit survivor is knocked back to the far right edge. During this
-        // flight the scroll does not pull it back, and the obstacle tumbles
-        // (spin angle grows with the distance flown over its turn radius).
+        // flight the scroll does not pull it back. Ground obstacles tumble
+        // (spin angle grows with the distance flown over their turn radius);
+        // air obstacles keep their angle and bounce along the path instead.
         // When it arrives it lands upright and scrolls in again from the
         // right side, so it must be hit again to break.
         const farRightGap = 60.0;
         final targetX = _width + farRightGap;
+        final air = isAirObstacle(o.type);
         if (o.x >= targetX) {
           nextX = o.x;
           nextKnockVx = 0;
           nextKnockSpin = 0;
+          nextKnockDist = 0;
         } else {
           nextX = o.x + o.knockVx * dtSec;
           final travel = max(0.0, nextX - o.x);
-          nextKnockSpin = o.knockSpin + travel / _knockSpinRadius(o);
+          if (air) {
+            nextKnockSpin = 0;
+            nextKnockDist = o.knockDist + travel;
+          } else {
+            nextKnockSpin = o.knockSpin + travel / _knockSpinRadius(o);
+            nextKnockDist = 0;
+          }
           if (nextX >= targetX) {
             nextX = targetX;
             nextKnockVx = 0;
             nextKnockSpin = 0;
+            nextKnockDist = 0;
           }
         }
       } else {
         nextX = o.x - dx;
+        nextKnockDist = 0;
       }
       // Tutorial practice hazards wait just in front of the runner so the
       // prompted JUMP / CRAWL / SMASH can always be tried at any pace.
@@ -1973,6 +2060,7 @@ class StickmanRunEngine {
         x: nextX,
         knockVx: nextKnockVx,
         knockSpin: nextKnockSpin,
+        knockDist: nextKnockDist,
         hitFlashSec: max(0, o.hitFlashSec - dtSec),
         barSec: max(0, o.barSec - dtSec),
       );
