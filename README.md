@@ -63,18 +63,18 @@ Core run loop (`StickmanRunEngine` → `StickmanRunSnapshot` → `StickmanRunPai
 - **4 pickup types:** coins, shield, magnet, heals (+25 / +50).
 - **3 core actions:** Jump, Crawl, Smash (attack) — via on-screen buttons or swipe/tap gestures.
 - **Combo system:** consecutive smashes without taking a hit build a score multiplier (with SFX + UI feedback).
-- **11 upgradeable skills** (5 tiers each), always active once owned — magnet range, heal efficiency, smash cooldown, coin value, stamina, combo ramp, perfect landing, rebound, shield charge, overdrive, coin streak.
+- **12 upgradeable skills** (5 tiers each), always active once owned — magnet range, heal efficiency, smash cooldown, coin value, stamina, combo ramp, perfect landing, rebound, shield charge, overdrive, coin streak, iron fist (attack power).
 - **5 legendary skills** triggered by input combos / holds: Auto-Strike, Time Rewind, Road Sweep, Tempest, Gold Rush — each upgradeable over 5 tiers.
 - **Coin economy + shop:** earn coins in runs, claim a one-time 20,000-coin welcome bonus, browse coin packs (peso-priced packs are currently placeholder / "coming soon").
 - **Daily streak + daily missions** with persistent progress and rewards.
-- **Ranks:** ROOKIE → LEGEND across lifetime score, with a cinematic LEVEL UP celebration + fanfare on tier-up.
+- **Ranks:** ROOKIE → LEGEND across lifetime score, with a cinematic LEVEL UP celebration + fanfare on tier-up. Each rank adds +50 attack power (ROOKIE 150, RUNNER 200, SPRINTER 250, DASHER 300, ACROBAT 350, LEGEND 400).
 - **Score history:** per-level bests + run log, lifetime accumulated score.
-- **Profile page:** avatar, rank, progress bar, lifetime stats.
+- **Profile page:** avatar, rank, progress bar, lifetime stats, current attack power and rank bonus.
 - **Full settings:** Easy/Normal/Hard difficulty, stickman color, coin size, high-contrast mode, buttons vs. gestures, vibration, music/SFX toggles + volumes, draggable + resizable on-screen buttons.
 - **Rich audio:** per-level looping music themes + menu theme (MP3 with OGG fallback), 22 one-shot SFX via in-memory SoLoud voices, web-autoplay-safe (starts after first user interaction), lifecycle-aware pause/resume.
 - **Haptics:** vibration on smash and on damage (when enabled in settings).
 - **Custom art:** sprite-frame stickman (run / attack / crawl cycles), themed parallax backgrounds, cinematic menu backdrop, theme-transition cinematics in endless mode.
-- **How-to-play guide** built into the app (`StickmanGuideScreen`).
+- **How-to-play guide** built into the app (`StickmanGuideScreen`): obstacle health, legendary combos, and a REPLAY TUTORIAL button that returns to the guide when the tutorial is closed or done (a paused run underneath resumes when the guide closes).
 
 ---
 
@@ -107,18 +107,20 @@ Global difficulty (`GameDifficulty` in `lib/game/settings/game_settings.dart`) s
 
 Declared in `lib/game/engine/entities.dart` (`ObstacleType`). All are immutable value objects with `collisionRect()` (slightly inset to feel fair) and `copyWith()` for per-tick movement.
 
-| Obstacle | Typical levels | Notes |
-|----------|---------------|-------|
-| Spike | 1, 2, 3, 4, 5, 6 | Ground hazard; jump over it |
-| Cactus | 1, 2, 3, 6 | Desert/forest ground hazard |
-| Stalagmite | 1, 4, 6 | Cave ground spike |
-| Rolling rock | 1, 2, 5, 6 | Large ground boulder |
-| Pendulum mine | 2, 4, 5, 6 | Swinging (animated `rotation`) hazard |
-| Drone | 1, 3, 4, 5, 6 | Flying; time your jump or crawl |
-| Bat | 1, 3, 4, 6 | Flying cave/city pest |
-| Laser | 2, 3, 5, 6 | Tech barrier (often aerial) |
-| Fire jet | 3, 5, 6 | Volcano flame vent |
-| Fireball | 4, 5, 6 | Bobbing (`phase`-animated) fire projectile |
+| Obstacle | Health | Typical levels | Notes |
+|----------|-------:|----------------|-------|
+| Rolling rock | 360 | 1, 2, 5, 6 | Large ground boulder |
+| Pendulum mine | 330 | 2, 4, 5, 6 | Swinging (animated `rotation`) hazard |
+| Stalagmite | 300 | 1, 4, 6 | Cave ground spike |
+| Cactus | 270 | 1, 2, 3, 6 | Desert/forest ground hazard |
+| Laser | 230 | 2, 3, 5, 6 | Tech barrier (often aerial) |
+| Fireball | 200 | 4, 5, 6 | Bobbing (`phase`-animated) fire projectile |
+| Drone | 170 | 1, 3, 4, 5, 6 | Flying; time your jump or crawl |
+| Bat | 150 | 1, 3, 4, 6 | Flying cave/city pest |
+| Fire jet | 120 | 3, 5, 6 | Volcano flame vent |
+| Spike | 100 | 1, 2, 3, 4, 5, 6 | Ground hazard; jump over it |
+
+**Obstacle health:** every obstacle has HP. A hit deals the player's attack power (base 150 + rank bonus + skill bonuses). If HP reaches 0 the obstacle breaks with the smash debris effect. If HP remains, the obstacle is knocked back to the far right edge while tumbling realistically, lands off screen upright and comes in again from the right (so it must be hit again), shows cracks and a health bar (the bar only appears after the obstacle takes damage), and a damage number pops at the impact point. Hits freeze motion briefly, add camera shake and (for legendary hits) a short slow motion. The Stickman Guide lists the health of every obstacle.
 
 Spawn logic: weighted `ObstacleSpawnRule`s per level with a `ruleOrder` rotation; gaps get slight random variation so patterns never feel robotic.
 
@@ -160,14 +162,15 @@ Defined in `lib/game/settings/skill_defs.dart`. One-time coin purchases per tier
 |-------|--------------|---------|
 | COIN MAGNET ◆ | Bigger magnet pull range + longer duration | +15% range / +20% duration per tier |
 | HEAL EFFICIENCY ✚ | Stronger heals + higher starting HP | +5 HP per heal per tier; start life 90 → 100 |
-| SMASH MASTERY ☊ | Shorter smash cooldown | 0.50s → ~0.30s at max |
+| SMASH MASTERY ☊ | Shorter smash cooldown + attack power | 0.50s → ~0.30s at max; +25 attack/tier |
+| IRON FIST ⚔ | Raises attack power | +25 attack per tier (max +125) |
 | COIN BARON ◈ | Every coin/score worth more | +10% coin value, +6% score per tier |
 | ENDLESS STAMINA ∞ | Slower endless speed ramp + start grace | −10% ramp per tier; +1s grace per tier |
-| COMBO RAMP ✖ | Higher combo cap, longer window, bigger max multiplier | Cap 2→7; window 2.0s +0.6s/tier |
+| COMBO RAMP ✖ | Higher combo cap, longer window, bigger max multiplier + attack power | Cap 2→7; window 2.0s +0.6s/tier; +15 attack/tier |
 | PERFECT LANDING ⇓ | Clean-jump landing grants a speed burst | +70 px/s per tier, ~0.8–1.3s |
-| REBOUND ↻ | Longer post-hit invulnerability | +0.2s grace per tier (base 0.5s) |
+| REBOUND ↻ | Longer post-hit invulnerability + attack power | +0.2s grace per tier (base 0.5s); +10 attack/tier |
 | SHIELD CHARGE ◉ | Regenerates shield charge over distance | Every ~300m → ~100m at max; +3.0 charge/tier |
-| OVERDRIVE ⚡ | Brief invulnerability after each smash | 0.5s +0.3s per tier |
+| OVERDRIVE ⚡ | Brief invulnerability after each smash + attack power | 0.5s +0.3s per tier; +15 attack/tier |
 | COIN STREAK ♢ | Coin streaks trigger magnet bursts | Every 100 → 25 coins; burst 2.0s +0.4s/tier |
 
 Wallet, owned tiers, and legendary unlocks are owned by `SkillController` (persisted, `ChangeNotifier`).
@@ -186,7 +189,7 @@ Defined in `lib/game/settings/legendary_defs.dart`. One-time expensive purchases
 | TEMPEST ⚡ | 7000 | jump · attack · jump | Invincible + world slows; lightning strikes nearby obstacles | 4s (+0.5s/tier) / 20s (−2s/tier) |
 | GOLD RUSH ◈ | 6000 | attack · attack · jump | Converts on-screen obstacles into bursts of coins | 5s (+0.5s/tier) / 20s (−2s/tier) |
 
-Cooldowns never drop below 8s. Offensive legendaries also scale damage/coin yield per tier (`damageMult`).
+Cooldowns never drop below 8s. Legendary hits deal player attack power × the tier multiplier (`damageMult`): AUTO-STRIKE/TEMPEST ×1.15 per tier, ROAD SWEEP/TIME REWIND ×1.20, GOLD RUSH ×1.25. Survivors are knocked back to the far right edge; obstacles at 0 HP break (GOLD RUSH turns them into coins).
 
 ---
 

@@ -93,6 +93,15 @@ class StickmanRunSnapshot {
   final List<SmashDebris> smashDebris;
   final List<SmashScorePopup> smashScorePopups;
 
+  /// Hit reactions on obstacles: dust/spark bursts + floating damage numbers.
+  final List<ObstacleHitFx> hitFx;
+
+  /// Remaining seconds of the per-hit camera shake (0 when calm).
+  final double hitShakeSec;
+
+  /// Current shake strength 0..1 (fades with [hitShakeSec]).
+  final double hitShakePower;
+
   final double timeSec;
 
   /// Total number of times the stickman has taken damage this run. The UI uses
@@ -151,6 +160,9 @@ class StickmanRunSnapshot {
     required this.powerUps,
     required this.smashDebris,
     required this.smashScorePopups,
+    this.hitFx = const [],
+    this.hitShakeSec = 0,
+    this.hitShakePower = 0,
     required this.timeSec,
 required this.hitCount,
       required this.skillDamageCount,
@@ -250,6 +262,9 @@ class StickmanRunEngine {
   /// duration and damage.
   final Map<LegendarySkill, int> _legendaryTiers;
 
+  /// Extra attack power from the player's rank (+50 per rank above ROOKIE).
+  final int _rankAttackBonus;
+
   StickmanRunEngine({
     List<LevelConfig>? levels,
     int? seed,
@@ -257,12 +272,18 @@ class StickmanRunEngine {
     SkillConfig? skills,
     Set<LegendarySkill> legendaries = const {},
     Map<LegendarySkill, int>? legendaryTiers,
+    int rankAttackBonus = 0,
   }) : levels = levels ?? LevelConfig.all(),
        _rng = Random(seed),
        _settings = settings ?? const GameSettings(),
        _skills = skills ?? const SkillConfig(),
        _legendaries = legendaries,
-       _legendaryTiers = legendaryTiers ?? const {};
+       _legendaryTiers = legendaryTiers ?? const {},
+       _rankAttackBonus = rankAttackBonus;
+
+  /// Total attack power used by smash hits and legendary skills: base plus
+  /// skill bonuses plus the rank bonus.
+  int get _attackPower => _skills.attackPower + _rankAttackBonus;
 
   /// True when the player owns the given legendary skill.
   bool owns(LegendarySkill id) => _legendaries.contains(id);
@@ -303,6 +324,111 @@ class StickmanRunEngine {
   final List<PowerUp> _powerUps = [];
   final List<SmashDebris> _smashDebris = [];
   final List<SmashScorePopup> _smashScorePopups = [];
+
+  // --- Obstacle health + hit reaction state ---
+  /// Impact stars + damage numbers spawned by hits.
+  final List<ObstacleHitFx> _hitFx = [];
+
+  /// Remaining seconds of the per-hit freeze (all motion paused).
+  double _hitFreezeSec = 0;
+
+  /// Remaining seconds of the per-hit camera shake, its full length and its
+  /// strength (0..1). A kill or legendary hit shakes harder than a plain hit.
+  double _hitShakeSec = 0;
+  double _hitShakeDur = 0;
+  double _hitShakeAmp = 0;
+
+  /// Remaining real seconds of the legendary-hit slow motion.
+  double _slowMoRealSec = 0;
+
+  /// Next unique obstacle id assigned by [_makeObstacle].
+  int _nextObstacleId = 1;
+
+  /// GOLD RUSH: ids of obstacles already damaged in the current window.
+  final Set<int> _goldRushHitIds = {};
+
+  /// Hit-freeze lengths (seconds): plain hit, kill or legendary hit.
+  static const double _hitFreezeHitSec = 0.04;
+  static const double _hitFreezeBreakSec = 0.07;
+
+  /// Camera-shake lengths (seconds) and strengths for hit vs kill/legendary.
+  static const double _hitShakeHitSec = 0.12;
+  static const double _hitShakeBreakSec = 0.20;
+  static const double _hitShakeHitAmp = 0.55;
+  static const double _hitShakeBreakAmp = 1.0;
+
+  /// Duration of the legendary-hit slow motion (real seconds).
+  static const double _slowMoLegendarySec = 0.08;
+
+  /// Life of a hit burst / damage number.
+  static const double _hitFxDurationSec = 0.55;
+
+  /// Cap on live hit bursts / damage numbers. Skills that hit many obstacles
+  /// at once drop the oldest so the screen stays readable and paint stays
+  /// cheap.
+  static const int _maxHitFx = 10;
+
+  /// Cap on live smash debris particles.
+  static const int _maxSmashDebris = 140;
+
+  /// Seconds the obstacle health bar stays visible after a hit.
+  static const double _healthBarShowSec = 1.5;
+
+  /// Seconds the white hit-flash tint stays on a hit obstacle.
+  static const double _hitFlashSec = 0.08;
+
+  /// Max health for each obstacle type (strongest to weakest): rolling rock
+  /// 360, pendulum mine 330, stalagmite 300, cactus 270, laser 230,
+  /// fireball 200, drone 170, bat 150, fire jet 120, spike 100.
+  static double obstacleMaxHealth(ObstacleType type) {
+    switch (type) {
+      case ObstacleType.spike:
+        return 100;
+      case ObstacleType.fireJet:
+        return 120;
+      case ObstacleType.bat:
+        return 150;
+      case ObstacleType.drone:
+        return 170;
+      case ObstacleType.fireball:
+        return 200;
+      case ObstacleType.laser:
+        return 230;
+      case ObstacleType.cactus:
+        return 270;
+      case ObstacleType.stalagmite:
+        return 300;
+      case ObstacleType.pendulumMine:
+        return 330;
+      case ObstacleType.rollingRock:
+        return 360;
+    }
+  }
+
+  /// Turn radius (px) used for the realistic tumble during knockback. A
+  /// smaller radius gives more spins over the same flight distance.
+  static double _knockSpinRadius(Obstacle o) =>
+      max(10.0, o.width * 0.35 + o.height * 0.20);
+
+  /// Knockback flight speed (px/s) to the far right edge when an obstacle
+  /// survives a hit: light 2200, medium 1800, heavy 1500.
+  static double _knockBackSpeed(ObstacleType type) {
+    switch (type) {
+      case ObstacleType.spike:
+      case ObstacleType.fireJet:
+      case ObstacleType.bat:
+        return 2200;
+      case ObstacleType.drone:
+      case ObstacleType.fireball:
+      case ObstacleType.laser:
+      case ObstacleType.cactus:
+        return 1800;
+      case ObstacleType.stalagmite:
+      case ObstacleType.pendulumMine:
+      case ObstacleType.rollingRock:
+        return 1500;
+    }
+  }
 
   GameStatus _status = GameStatus.ready;
 
@@ -557,6 +683,11 @@ class StickmanRunEngine {
       powerUps: List.unmodifiable(_powerUps),
       smashDebris: List.unmodifiable(_smashDebris),
       smashScorePopups: List.unmodifiable(_smashScorePopups),
+      hitFx: List.unmodifiable(_hitFx),
+      hitShakeSec: _hitShakeSec,
+      hitShakePower: _hitShakeDur > 0
+          ? _hitShakeAmp * (_hitShakeSec / _hitShakeDur).clamp(0.0, 1.0)
+          : 0,
       timeSec: _timeSec,
       hitCount: _hitCount,
       skillDamageCount: _skillDamageCount,
@@ -645,6 +776,14 @@ class StickmanRunEngine {
     _powerUps.clear();
     _smashDebris.clear();
     _smashScorePopups.clear();
+    _hitFx.clear();
+    _goldRushHitIds.clear();
+    _hitFreezeSec = 0;
+    _hitShakeSec = 0;
+    _hitShakeDur = 0;
+    _hitShakeAmp = 0;
+    _slowMoRealSec = 0;
+    _nextObstacleId = 1;
 
     _status = GameStatus.ready;
     _score = 0;
@@ -851,28 +990,42 @@ class StickmanRunEngine {
     final s = min(w, h) * 0.5;
     final smashRange = 1.3 * w + 2.0 * s;
 
-    // Destroy obstacles within smash range (in front of stickman).
+    // Hit every obstacle within smash range (in front of stickman). Each hit
+    // deals the player's attack power. A survivor is knocked back and keeps
+    // its remaining health; an obstacle at 0 HP breaks with the old effect.
     double? firstHitX;
     double? firstHitY;
     int hitCount = 0;
-    _obstacles.removeWhere((o) {
+    final hitIndices = <int>[];
+    for (var i = 0; i < _obstacles.length; i++) {
+      final o = _obstacles[i];
       final dist = o.x - _stickman.x;
-      if (dist < 0 || dist > smashRange) return false;
+      if (dist < 0 || dist > smashRange) continue;
 
       // Vertical reach follows the stickman's current height so the punch
       // can smash flying obstacles while the stickman is airborne.
       final verticalHit =
           o.y + o.height > _stickman.y - _stickmanHeightPx() * 1.6;
-      if (!verticalHit) return false;
-
-      _spawnSmashDebris(o);
+      if (!verticalHit) continue;
+      hitIndices.add(i);
+    }
+    for (final i in hitIndices.reversed) {
+      final o = _obstacles[i];
+      // The live tutorial's smash target always breaks in one hit.
+      final dmg = _tutorialMode
+          ? max(o.maxHp, 1.0)
+          : _attackPower.toDouble();
+      final killed = _damageObstacleAt(i, dmg, legendary: false);
+      if (killed) {
+        _spawnSmashDebris(o);
+        _obstacles.removeAt(i);
+      }
       if (firstHitX == null) {
         firstHitX = o.x + o.width / 2;
         firstHitY = o.y + o.height / 2;
       }
       hitCount++;
-      return true;
-    });
+    }
 
     // Only award points and show a popup when an obstacle was actually defeated.
     if (hitCount > 0) {
@@ -900,6 +1053,99 @@ class StickmanRunEngine {
           score: gained,
         ),
       );
+    }
+  }
+
+  /// Damage dealt by a legendary skill at its current tier.
+  double _legendaryAttack(LegendarySkill id) =>
+      _attackPower * _legendaryDamageMult(id);
+
+  /// Applies [damage] to the obstacle at [index].
+  ///
+  /// Spawns the hit burst + damage number and starts the hit-freeze, camera
+  /// shake and (for legendary hits) slow motion. When the hit empties health
+  /// it returns true and leaves the obstacle in the list so the caller can
+  /// spawn the break debris and remove it. When the obstacle survives it is
+  /// updated in place: health drops, cracks grow, the white flash and health
+  /// bar start, and the obstacle is knocked back to the far right edge.
+  bool _damageObstacleAt(
+    int index,
+    double damage, {
+    required bool legendary,
+  }) {
+    final o = _obstacles[index];
+    final dmg = max(1, damage.round());
+    final newHp = max(0.0, o.hp - dmg);
+    final killed = newHp <= 0;
+    final cx = o.x + o.width / 2;
+    final cy = o.y + o.height / 2;
+
+    if (_hitFx.length >= _maxHitFx) _hitFx.removeAt(0);
+    _hitFx.add(
+      ObstacleHitFx(
+        x: cx,
+        y: cy,
+        remainingSec: _hitFxDurationSec,
+        totalSec: _hitFxDurationSec,
+        damage: dmg,
+        killed: killed,
+        legendary: legendary,
+        obstacleType: o.type,
+      ),
+    );
+
+    // Hit-freeze: plain hit 0.04s, kill or legendary hit 0.07s.
+    _hitFreezeSec = max(
+      _hitFreezeSec,
+      (killed || legendary) ? _hitFreezeBreakSec : _hitFreezeHitSec,
+    );
+
+    // Camera shake: bigger on a kill or legendary hit. A stronger shake
+    // replaces a weaker one that is still fading.
+    final shakeDur = (killed || legendary)
+        ? _hitShakeBreakSec
+        : _hitShakeHitSec;
+    final shakeAmp = (killed || legendary)
+        ? _hitShakeBreakAmp
+        : _hitShakeHitAmp;
+    final currentAmp = _hitShakeDur > 0
+        ? _hitShakeAmp * (_hitShakeSec / _hitShakeDur)
+        : 0.0;
+    if (shakeAmp >= currentAmp) {
+      _hitShakeAmp = shakeAmp;
+      _hitShakeDur = shakeDur;
+      _hitShakeSec = shakeDur;
+    }
+
+    if (legendary) {
+      _slowMoRealSec = max(_slowMoRealSec, _slowMoLegendarySec);
+    }
+
+    if (killed) return true;
+
+    _obstacles[index] = o.copyWith(
+      hp: newHp,
+      cracks: min(3, o.cracks + 1),
+      hitFlashSec: _hitFlashSec,
+      barSec: _healthBarShowSec,
+      // Knockback: fly back to the far right edge with a realistic tumble
+      // (both handled in _updateWorld).
+      knockVx: _knockBackSpeed(o.type),
+      knockSpin: 0,
+    );
+    return false;
+  }
+
+  /// Decays the hit bursts + damage numbers.
+  void _updateHitFx(double dtSec) {
+    for (var i = _hitFx.length - 1; i >= 0; i--) {
+      final f = _hitFx[i];
+      final rem = f.remainingSec - dtSec;
+      if (rem <= 0) {
+        _hitFx.removeAt(i);
+        continue;
+      }
+      _hitFx[i] = f.copyWith(remainingSec: rem);
     }
   }
 
@@ -952,10 +1198,21 @@ class StickmanRunEngine {
   void _convertObstaclesToCoins() {
     if (_obstacles.isEmpty) return;
     final count = (3 * _legendaryDamageMult(LegendarySkill.goldRush)).round();
-    for (final o in _obstacles) {
-      _skillDamageCount++;
+    for (var idx = _obstacles.length - 1; idx >= 0; idx--) {
+      final o = _obstacles[idx];
+      // Each obstacle is damaged once per GOLD RUSH window so a survivor is
+      // not drained by every frame of the window.
+      if (o.id != 0 && _goldRushHitIds.contains(o.id)) continue;
+      if (o.id != 0) _goldRushHitIds.add(o.id);
       final cx = o.x + o.width / 2;
       final cy = o.y + o.height / 2;
+      final killed = _damageObstacleAt(
+        idx,
+        _legendaryAttack(LegendarySkill.goldRush),
+        legendary: true,
+      );
+      if (!killed) continue;
+      _skillDamageCount++;
       final radius = (5.5 + _rng.nextDouble() * 2.5) * _coinRadiusMultiplier;
       for (var i = 0; i < count; i++) {
         _coins.add(
@@ -967,8 +1224,8 @@ class StickmanRunEngine {
           ),
         );
       }
+      _obstacles.removeAt(idx);
     }
-    _obstacles.clear();
   }
 
   /// Auto-strike update: while the AUTO-STRIKE window is active the stickman
@@ -1028,24 +1285,34 @@ class StickmanRunEngine {
       return;
     }
 
-    // Beside the obstacle: smash it, then launch the return flight home so the
+    // Beside the obstacle: strike it, then launch the return flight home so the
     // stickman never lingers at the target between strikes. Upgraded tiers hit
-    // harder.
-    _spawnSmashDebris(target);
-    _skillDamageCount++;
-    final gained =
-        (5 * _comboMult * _legendaryDamageMult(LegendarySkill.autoStrike))
-            .round();
-    _score += gained;
-    _smashScorePopups.add(
-      SmashScorePopup(
-        x: target.x + target.width / 2,
-        y: target.y + target.height / 2,
-        remainingSec: 0.8,
-        score: gained,
-      ),
-    );
-    _obstacles.remove(target);
+    // harder; a survivor is knocked back and struck again on the next pass.
+    final idx = _obstacles.indexOf(target);
+    if (idx >= 0) {
+      final killed = _damageObstacleAt(
+        idx,
+        _legendaryAttack(LegendarySkill.autoStrike),
+        legendary: true,
+      );
+      if (killed) {
+        _spawnSmashDebris(target);
+        _skillDamageCount++;
+        final gained =
+            (5 * _comboMult * _legendaryDamageMult(LegendarySkill.autoStrike))
+                .round();
+        _score += gained;
+        _smashScorePopups.add(
+          SmashScorePopup(
+            x: target.x + target.width / 2,
+            y: target.y + target.height / 2,
+            remainingSec: 0.8,
+            score: gained,
+          ),
+        );
+        _obstacles.removeAt(idx);
+      }
+    }
 
     _autoStrikeLeapFromX = _stickman.x;
     _autoStrikeLeapToX = _stickmanX;
@@ -1171,11 +1438,12 @@ class StickmanRunEngine {
   /// flash and a strong camera kick. ROAD SWEEP guarantees 100% of on-screen
   /// obstacles are destroyed.
   void _explodeAt(double x, double y) {
-    for (final o in _obstacles.toList()) {
+    for (var idx = _obstacles.length - 1; idx >= 0; idx--) {
+      final o = _obstacles[idx];
       final cx = o.x + o.width / 2;
       // Only blast obstacles actually seen on screen.
       if (cx < 0 || cx > _width) continue;
-      _destroyRoadSweepTarget(o);
+      _destroyRoadSweepTargetAt(idx);
     }
     _sweepShockwaves.add(SweepShockwave(x: x, y: y, remainingSec: 0.5));
     _sweepShakeSec = max(_sweepShakeSec, 0.18);
@@ -1184,10 +1452,17 @@ class StickmanRunEngine {
   /// Applies the fireball destruction effect to one obstacle: shatter debris
   /// at its center plus a score popup (scaled by the ROAD SWEEP tier), then
   /// removes it.
-  void _destroyRoadSweepTarget(Obstacle o) {
-    if (!_obstacles.contains(o)) return;
+  void _destroyRoadSweepTargetAt(int idx) {
+    if (idx < 0 || idx >= _obstacles.length) return;
+    final o = _obstacles[idx];
     final cx = o.x + o.width / 2;
     final cy = o.y + o.height / 2;
+    final killed = _damageObstacleAt(
+      idx,
+      _legendaryAttack(LegendarySkill.roadSweep),
+      legendary: true,
+    );
+    if (!killed) return;
     _spawnSmashDebris(o);
     _skillDamageCount++;
     final gained =
@@ -1202,7 +1477,7 @@ class StickmanRunEngine {
         score: gained,
       ),
     );
-    _obstacles.remove(o);
+    _obstacles.removeAt(idx);
   }
 
   /// TEMPEST storm zap: while the invincibility window is active, lightning
@@ -1261,15 +1536,26 @@ class StickmanRunEngine {
         seed: _rng.nextInt(1 << 20),
       ),
     );
-    _spawnSmashDebris(o);
-    _skillDamageCount++;
-    final gained =
-        (5 * _comboMult * _legendaryDamageMult(LegendarySkill.tempest)).round();
-    _score += gained;
-    _smashScorePopups.add(
-      SmashScorePopup(x: cx, y: cy, remainingSec: 0.8, score: gained),
-    );
-    _obstacles.remove(o);
+    final idx = _obstacles.indexOf(o);
+    if (idx >= 0) {
+      final killed = _damageObstacleAt(
+        idx,
+        _legendaryAttack(LegendarySkill.tempest),
+        legendary: true,
+      );
+      if (killed) {
+        _spawnSmashDebris(o);
+        _skillDamageCount++;
+        final gained =
+            (5 * _comboMult * _legendaryDamageMult(LegendarySkill.tempest))
+                .round();
+        _score += gained;
+        _smashScorePopups.add(
+          SmashScorePopup(x: cx, y: cy, remainingSec: 0.8, score: gained),
+        );
+        _obstacles.removeAt(idx);
+      }
+    }
     _sweepShakeSec = max(_sweepShakeSec, 0.12);
   }
 
@@ -1279,7 +1565,8 @@ class StickmanRunEngine {
   void _paradoxBurst() {
     final radius = 200 + 30 * _legendaryTier(LegendarySkill.reverseRun);
     final mult = _legendaryDamageMult(LegendarySkill.reverseRun);
-    for (final o in _obstacles.toList()) {
+    for (var idx = _obstacles.length - 1; idx >= 0; idx--) {
+      final o = _obstacles[idx];
       final cx = o.x + o.width / 2;
       final cy = o.y + o.height / 2;
       if (cx < 0 || cx > _width) continue;
@@ -1291,6 +1578,12 @@ class StickmanRunEngine {
               (dy * dy) / (radius * radius * 2.25) <=
           1.0;
       if (!inBurst) continue;
+      final killed = _damageObstacleAt(
+        idx,
+        _attackPower * mult,
+        legendary: true,
+      );
+      if (!killed) continue;
       _spawnSmashDebris(o);
       _skillDamageCount++;
       final gained = (5 * _comboMult * mult).round();
@@ -1298,7 +1591,7 @@ class StickmanRunEngine {
       _smashScorePopups.add(
         SmashScorePopup(x: cx, y: cy, remainingSec: 0.8, score: gained),
       );
-      _obstacles.remove(o);
+      _obstacles.removeAt(idx);
     }
     _sweepShockwaves.add(
       SweepShockwave(
@@ -1325,6 +1618,14 @@ class StickmanRunEngine {
   /// Debris flies outward in the direction from the stickman toward the obstacle.
   void _spawnSmashDebris(Obstacle o) {
     const debrisCount = 10;
+    // Drop the oldest particles when a big area hit would push the list past
+    // the cap, so debris paint never grows without bound.
+    if (_smashDebris.length + debrisCount > _maxSmashDebris) {
+      _smashDebris.removeRange(
+        0,
+        _smashDebris.length + debrisCount - _maxSmashDebris,
+      );
+    }
     final cx = o.x + o.width / 2;
     final cy = o.y + o.height / 2;
 
@@ -1392,10 +1693,23 @@ class StickmanRunEngine {
     // The fatal-hit camera kick keeps decaying even after the run ends so the
     // death shake settles while the game-over cinematic plays.
     _gameOverKickSec = max(0, _gameOverKickSec - dtSec);
+    _hitShakeSec = max(0, _hitShakeSec - dtSec);
 
     if (_status != GameStatus.running) {
       _timeSec += dtSec;
       return;
+    }
+
+    // Hit-freeze: all motion stops for a few frames on a hit so it lands hard.
+    if (_hitFreezeSec > 0) {
+      _hitFreezeSec = max(0, _hitFreezeSec - dtSec);
+      return;
+    }
+
+    // Legendary-hit slow motion: brief time dilation right after the impact.
+    if (_slowMoRealSec > 0) {
+      _slowMoRealSec = max(0, _slowMoRealSec - dtSec);
+      dtSec = dtSec * 0.3;
     }
 
     _timeSec += dtSec;
@@ -1443,7 +1757,9 @@ class StickmanRunEngine {
     final wasReversing = _reverseSec > 0;
     _tempestSec = max(0, _tempestSec - dtSec);
     _reverseSec = max(0, _reverseSec - dtSec);
+    final wasGoldRush = _goldRushSec > 0;
     _goldRushSec = max(0, _goldRushSec - dtSec);
+    if (wasGoldRush && _goldRushSec <= 0) _goldRushHitIds.clear();
     _goldRushSplashSec = max(0, _goldRushSplashSec - dtSec);
     // TIME REWIND payoff: when the rewind window ends, a temporal shockwave
     // blasts nearby obstacles. The pushed-back obstacles are given a grace
@@ -1474,6 +1790,7 @@ class StickmanRunEngine {
     // Update smash debris particles.
     _updateSmashDebris(dtSec);
     _updateSmashScorePopups(dtSec);
+    _updateHitFx(dtSec);
 
     _recomputeSpawnCadence();
 
@@ -1614,16 +1931,51 @@ class StickmanRunEngine {
       }
     }
 
-    // Scroll existing entities.
+    // Scroll existing entities. Obstacles also decay their hit visuals
+    // (flash, bar, wobble).
     for (var i = 0; i < _obstacles.length; i++) {
-      var nextX = _obstacles[i].x - dx;
+      final o = _obstacles[i];
+      double nextX;
+      var nextKnockVx = o.knockVx;
+      var nextKnockSpin = o.knockSpin;
+      if (o.knockVx > 0) {
+        // A hit survivor is knocked back to the far right edge. During this
+        // flight the scroll does not pull it back, and the obstacle tumbles
+        // (spin angle grows with the distance flown over its turn radius).
+        // When it arrives it lands upright and scrolls in again from the
+        // right side, so it must be hit again to break.
+        const farRightGap = 60.0;
+        final targetX = _width + farRightGap;
+        if (o.x >= targetX) {
+          nextX = o.x;
+          nextKnockVx = 0;
+          nextKnockSpin = 0;
+        } else {
+          nextX = o.x + o.knockVx * dtSec;
+          final travel = max(0.0, nextX - o.x);
+          nextKnockSpin = o.knockSpin + travel / _knockSpinRadius(o);
+          if (nextX >= targetX) {
+            nextX = targetX;
+            nextKnockVx = 0;
+            nextKnockSpin = 0;
+          }
+        }
+      } else {
+        nextX = o.x - dx;
+      }
       // Tutorial practice hazards wait just in front of the runner so the
       // prompted JUMP / CRAWL / SMASH can always be tried at any pace.
       if (_tutorialMode) {
         final minX = _stickman.x + _stickmanWidthPx() * 0.5 + 8.0;
         if (nextX < minX) nextX = minX;
       }
-      _obstacles[i] = _obstacles[i].copyWith(x: nextX);
+      _obstacles[i] = o.copyWith(
+        x: nextX,
+        knockVx: nextKnockVx,
+        knockSpin: nextKnockSpin,
+        hitFlashSec: max(0, o.hitFlashSec - dtSec),
+        barSec: max(0, o.barSec - dtSec),
+      );
     }
     for (var i = 0; i < _coins.length; i++) {
       _coins[i] = _coins[i].copyWith(x: _coins[i].x - dx);
@@ -1975,6 +2327,7 @@ class StickmanRunEngine {
         : 0.0;
     final phase = _rng.nextDouble() * 10;
 
+    final maxHp = obstacleMaxHealth(type);
     return Obstacle(
       type: type,
       x: x,
@@ -1984,6 +2337,9 @@ class StickmanRunEngine {
       foreground: needsForeground,
       rotation: rotation,
       phase: phase,
+      id: _nextObstacleId++,
+      hp: maxHp,
+      maxHp: maxHp,
     );
   }
 

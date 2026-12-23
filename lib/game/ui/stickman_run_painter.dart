@@ -149,6 +149,16 @@ class StickmanRunPainter extends CustomPainter {
       canvas.translate(sin(t) * p * 7.0, cos(t * 1.3) * p * 4.0);
     }
 
+    // Smash hit camera shake: small on a hit, stronger on a kill or
+    // legendary hit. Strength fades with the timer.
+    if (snapshot.hitShakeSec > 0 && snapshot.hitShakePower > 0) {
+      final t = snapshot.timeSec * 130.0;
+      canvas.translate(
+        sin(t) * snapshot.hitShakePower * 5.5,
+        cos(t * 1.3) * snapshot.hitShakePower * 3.5,
+      );
+    }
+
     final groundY = height * 0.78;
 
     // Background.
@@ -190,15 +200,14 @@ class StickmanRunPainter extends CustomPainter {
 
     if (showLevelLabel) _drawLevelLabel(canvas);
 
-    // Order: background obstacles first, then foreground.
-    final obstacles = snapshot.obstacles.toList()
-      ..sort((a, b) {
-        if (a.foreground == b.foreground) return 0;
-        return a.foreground ? 1 : -1;
-      });
-
+    // Order: background obstacles first, then foreground. Two passes avoid a
+    // per-frame list copy and sort.
+    final obstacles = snapshot.obstacles;
     for (final o in obstacles) {
-      _drawObstacle(canvas, o);
+      if (!o.foreground) _drawObstacle(canvas, o);
+    }
+    for (final o in obstacles) {
+      if (o.foreground) _drawObstacle(canvas, o);
     }
 
     // Coins.
@@ -280,6 +289,13 @@ class StickmanRunPainter extends CustomPainter {
     if (snapshot.smashActive) {
       _drawSmashFx(canvas);
     }
+
+    // Obstacle health bars + hit reactions stay on top of the smash burst so
+    // the damage number and remaining health are always readable.
+    for (final o in snapshot.obstacles) {
+      _drawObstacleHealthBar(canvas, o);
+    }
+    _drawHitFx(canvas);
 
     // HUD ornaments (top-right).
     // Hide HUD when the overlay is showing (ready/game-over/level-complete)
@@ -2063,7 +2079,92 @@ class StickmanRunPainter extends CustomPainter {
   }
 
   void _drawObstacle(Canvas canvas, Obstacle o) {
+    // Skip obstacles fully off screen (including hit survivors parked just
+    // past the right edge) so their sprite, flash, cracks and bar cost nothing.
+    if (o.x > width + 120 || o.x + o.width < -120) return;
     _drawSprite(canvas, o);
+  }
+
+  /// Small health bar above an obstacle. It is hidden until the obstacle takes
+  /// damage, stays 1.5s after the last hit, fades out, and pulses red when the
+  /// obstacle has under 30% health left.
+  void _drawObstacleHealthBar(Canvas canvas, Obstacle o) {
+    if (o.maxHp <= 0 || o.hp >= o.maxHp || o.barSec <= 0) return;
+    if (o.x > width + 40 || o.x + o.width < -40) return;
+    final fadeIn = ((1.5 - o.barSec) / 0.12).clamp(0.0, 1.0);
+    final fadeOut = (o.barSec / 0.35).clamp(0.0, 1.0);
+    var alpha = min(fadeIn, fadeOut).clamp(0.0, 1.0);
+    if (alpha <= 0.01) return;
+
+    final ratio = (o.hp / o.maxHp).clamp(0.0, 1.0);
+    final low = ratio < 0.3;
+    if (low) {
+      alpha *= 0.65 + 0.35 * (0.5 + 0.5 * sin(snapshot.timeSec * 16));
+    }
+
+    final w = (o.width * 1.15).clamp(28.0, 56.0);
+    const h = 5.5;
+    final left = o.x + o.width / 2 - w / 2;
+    final top = o.y - 10.0;
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(left - 1.5, top - 1.5, w + 3, h + 3),
+        const Radius.circular(4),
+      ),
+      Paint()
+        ..color = const Color(0xFF1B1B22).withValues(alpha: 0.88 * alpha),
+    );
+    final fillColor = Color.lerp(
+      const Color(0xFFFF4D3A),
+      const Color(0xFFFFB03A),
+      ratio,
+    )!;
+    final fillW = max(0.0, (w - 2) * ratio);
+    if (fillW > 0.01) {
+      // Rounded fill direct (no save/clip) keeps the bar cheap to paint.
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(left + 1, top + 1, fillW, h - 2),
+          const Radius.circular(2.5),
+        ),
+        Paint()..color = fillColor.withValues(alpha: alpha),
+      );
+    }
+  }
+
+  /// Dark zigzag crack lines on a damaged obstacle: each surviving hit adds
+  /// one crack across the sprite.
+  void _drawObstacleCracks(Canvas canvas, Obstacle o, Rect dst) {
+    final paint = Paint()
+      ..color = const Color(0xFF1B1B22).withValues(alpha: 0.62)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final c = dst.center;
+    for (var i = 0; i < o.cracks; i++) {
+      final seed = o.type.index * 7.3 + o.id * 1.7 + i * 3.1;
+      final angle = -0.9 + i * 1.05 + sin(seed) * 0.5;
+      final len = dst.height * (0.34 + 0.08 * i);
+      final path = Path();
+      for (var s = 0; s <= 3; s++) {
+        final t = s / 3;
+        final wobble = (s == 0 || s == 3)
+            ? 0.0
+            : sin(seed + s * 2.4) * len * 0.16;
+        final x =
+            c.dx + cos(angle) * len * (t - 0.5) + cos(angle + pi / 2) * wobble;
+        final y =
+            c.dy + sin(angle) * len * (t - 0.5) + sin(angle + pi / 2) * wobble;
+        if (s == 0) {
+          path.moveTo(x, y);
+        } else {
+          path.lineTo(x, y);
+        }
+      }
+      canvas.drawPath(path, paint);
+    }
   }
 
   /// Asset path for an obstacle type's sprite, or null if it has none.
@@ -2162,11 +2263,16 @@ class StickmanRunPainter extends CustomPainter {
       drawH,
     );
 
+    // Draw rotation plus the realistic tumble while flying back right after a
+    // surviving hit.
+    final rotation = o.rotation + o.knockSpin;
     canvas.save();
-    if (o.rotation != 0) {
-      canvas.translate(o.x + boxW / 2, o.y + boxH / 2);
-      canvas.rotate(o.rotation);
-      canvas.translate(-(o.x + boxW / 2), -(o.y + boxH / 2));
+    if (rotation != 0) {
+      final cx = o.x + boxW / 2;
+      final cy = o.y + boxH / 2;
+      canvas.translate(cx, cy);
+      canvas.rotate(rotation);
+      canvas.translate(-cx, -cy);
     }
     canvas.drawImageRect(
       image,
@@ -2176,7 +2282,197 @@ class StickmanRunPainter extends CustomPainter {
         ..filterQuality = FilterQuality.low
         ..color = Colors.white.withValues(alpha: 0.85),
     );
+    // White hit-flash tint: the obstacle blinks white right after a hit.
+    if (o.hitFlashSec > 0) {
+      final a = (o.hitFlashSec / 0.08).clamp(0.0, 1.0);
+      canvas.drawImageRect(
+        image,
+        src,
+        dst,
+        Paint()
+          ..filterQuality = FilterQuality.low
+          ..colorFilter = ColorFilter.mode(
+            Colors.white.withValues(alpha: 0.85 * a),
+            BlendMode.srcATop,
+          ),
+      );
+    }
+    // Cracks from surviving hits.
+    if (o.cracks > 0) _drawObstacleCracks(canvas, o, dst);
     canvas.restore();
+  }
+
+  /// Cache of laid-out damage number painters. Creating a stroked TextPainter
+  /// for every hit every frame is costly when skills hit many obstacles at
+  /// once, so layouts are reused by quantized style (size, alpha, colour).
+  static final Map<String, TextPainter> _damageTextCache = {};
+  static const int _damageTextCacheMax = 300;
+
+  TextPainter _damageTextPainter({
+    required String text,
+    required double fontSize,
+    required int rgb,
+    required double alpha,
+    required bool stroke,
+  }) {
+    final sizeQ = (fontSize * 2).round() / 2;
+    final alphaQ = (alpha * 20).round().clamp(0, 20) / 20;
+    final key = '$text|$sizeQ|$alphaQ|$rgb|${stroke ? 1 : 0}';
+    final cached = _damageTextCache[key];
+    if (cached != null) return cached;
+    final color = Color.fromARGB(
+      (alphaQ * 255).round(),
+      (rgb >> 16) & 0xFF,
+      (rgb >> 8) & 0xFF,
+      rgb & 0xFF,
+    );
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontSize: sizeQ,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 0.5,
+          foreground: stroke
+              ? (Paint()
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = 4.0
+                  ..strokeJoin = StrokeJoin.round
+                  ..color = color)
+              : null,
+          color: stroke ? null : color,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    if (_damageTextCache.length >= _damageTextCacheMax) {
+      _damageTextCache.clear();
+    }
+    _damageTextCache[key] = tp;
+    return tp;
+  }
+
+  /// Draws hit reactions on obstacles: a short dust and spark burst at the
+  /// contact point plus a floating damage number.
+  void _drawHitFx(Canvas canvas) {
+    if (snapshot.hitFx.isEmpty) return;
+
+    for (final f in snapshot.hitFx) {
+      if (f.x < -60 || f.x > width + 60) continue;
+      final total = f.totalSec <= 0 ? 0.55 : f.totalSec;
+      final age = (1 - f.remainingSec / total).clamp(0.0, 1.0);
+      final fade = (1 - ((age - 0.55) / 0.45)).clamp(0.0, 1.0);
+      if (fade <= 0.01) continue;
+
+      final sizeBase = f.legendary ? 1.25 : (f.killed ? 1.1 : 0.85);
+
+      // Dust and sparks: burst outward in the first part of the effect, then
+      // thin out and fade.
+      final burstT = (age / 0.45).clamp(0.0, 1.0);
+      if (burstT < 1.0) {
+        _drawHitBurst(
+          canvas,
+          center: Offset(f.x, f.y),
+          t: burstT,
+          sizeBase: sizeBase,
+          hot: f.legendary,
+          material: f.obstacleType,
+        );
+      }
+
+      // Damage number: rises and fades, pops in at the start.
+      final pop = age < 0.18
+          ? 0.7 + (age / 0.18) * 0.3
+          : 1.0;
+      final fontSize =
+          (f.killed ? 19.0 : 16.0) * (f.legendary ? 1.15 : 1.0) * pop;
+      final rise = 26.0 * age;
+      final text = '-${f.damage}';
+      final strokeTp = _damageTextPainter(
+        text: text,
+        fontSize: fontSize,
+        rgb: 0x1B1B22,
+        alpha: fade,
+        stroke: true,
+      );
+      final fillTp = _damageTextPainter(
+        text: text,
+        fontSize: fontSize,
+        rgb: f.legendary ? 0xFFE45C : 0xFFD23F,
+        alpha: fade,
+        stroke: false,
+      );
+      canvas.save();
+      canvas.translate(
+        f.x - fillTp.width / 2,
+        f.y - 42 - rise - fillTp.height / 2,
+      );
+      strokeTp.paint(canvas, Offset.zero);
+      fillTp.paint(canvas, Offset.zero);
+      canvas.restore();
+    }
+  }
+
+  /// Short, realistic impact burst: material-tinted dust puffs that spread and
+  /// fade, plus a few thin sparks flying off the contact point.
+  void _drawHitBurst(
+    Canvas canvas, {
+    required Offset center,
+    required double t,
+    required double sizeBase,
+    required bool hot,
+    ObstacleType? material,
+  }) {
+    final strength = (1.0 - t).clamp(0.0, 1.0);
+    final seed = center.dx * 0.137 + center.dy * 0.071;
+    final dustBase = material == null
+        ? const Color(0xFFB9B0A2)
+        : Color.lerp(_spriteFill(material), const Color(0xFFB9B0A2), 0.55)!;
+    final dustPaint = Paint()
+      ..color = dustBase.withValues(alpha: 0.28 * strength);
+
+    const dustCount = 7;
+    final spread = Curves.easeOut.transform(t);
+    for (var i = 0; i < dustCount; i++) {
+      final angle =
+          seed + i * (2 * pi / dustCount) + sin(seed + i * 1.7) * 0.35;
+      final speed = 0.7 + 0.5 * (0.5 + 0.5 * sin(seed * 3 + i * 2.3));
+      final dist = (6.0 + 20.0 * spread) * sizeBase * speed;
+      final pos = Offset(
+        center.dx + cos(angle) * dist,
+        center.dy + sin(angle) * dist - 6.0 * t,
+      );
+      final r = (2.0 + 5.0 * t) * sizeBase * (0.7 + 0.3 * sin(seed + i));
+      canvas.drawCircle(pos, r, dustPaint);
+    }
+
+    // Thin sparks: fast at first, then gone before the dust fades.
+    final sparkT = (t / 0.75).clamp(0.0, 1.0);
+    if (sparkT < 1.0) {
+      final sparkPaint = Paint()
+        ..color = (hot
+                ? const Color(0xFFFFE9A8)
+                : const Color(0xFFFFF4D6))
+            .withValues(alpha: 0.85 * (1.0 - sparkT))
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0 * sizeBase * (1.0 - sparkT) + 0.6
+        ..strokeCap = StrokeCap.round;
+      const sparkCount = 4;
+      for (var i = 0; i < sparkCount; i++) {
+        final angle = seed * 1.7 + i * (2 * pi / sparkCount) + 0.5;
+        final start = (7.0 + 9.0 * sparkT) * sizeBase;
+        final len = 10.0 * (1.0 - sparkT) * sizeBase;
+        final p1 = Offset(
+          center.dx + cos(angle) * start,
+          center.dy + sin(angle) * start - 4.0 * sparkT,
+        );
+        final p2 = Offset(
+          center.dx + cos(angle) * (start + len),
+          center.dy + sin(angle) * (start + len) - 4.0 * sparkT,
+        );
+        canvas.drawLine(p1, p2, sparkPaint);
+      }
+    }
   }
 
   Color _flutterColor(int argb) => Color(argb);

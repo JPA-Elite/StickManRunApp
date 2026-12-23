@@ -11,6 +11,7 @@ import '../audio/sound_effects.dart';
 import '../settings/game_settings.dart';
 import '../settings/legendary_defs.dart';
 import '../settings/onboarding_controller.dart';
+import '../settings/rank.dart';
 import '../settings/score_history.dart';
 import '../settings/settings_controller.dart';
 import '../settings/daily_mission.dart';
@@ -130,6 +131,9 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
       skills: SkillController.instance.config,
       legendaries: SkillController.instance.active,
       legendaryTiers: SkillController.instance.legendaryTiers,
+      rankAttackBonus: rankAttackBonus(
+        rankForScore(ScoreHistoryController.instance.accumulatedScore).level,
+      ),
     );
     if (_tutorialActive) _engine.setTutorialMode(true);
     _engine.start(levelIndex: widget.initialLevel);
@@ -902,7 +906,8 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
 
   /// Opens the stickman guide page. From the in-game hint button the run is
   /// frozen while the guide is open and resumes when it closes; from the
-  /// pause card the game stays paused.
+  /// pause card the game stays paused. A tutorial replayed from this guide
+  /// returns to the guide and never resets this run.
   Future<void> _openGuide() async {
     if (!_paused) {
       _paused = true;
@@ -911,7 +916,12 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
       setState(() {});
     }
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const StickmanGuideScreen()),
+      MaterialPageRoute<void>(
+        builder: (_) => StickmanGuideScreen(
+          tutorialLevel: _levelIndex,
+          openedFromGame: true,
+        ),
+      ),
     );
     if (!_showPauseCard) _resume();
   }
@@ -961,12 +971,11 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
                           child: CustomPaint(
                             painter: StickmanRunPainter(
                               snapshot: _snapshot,
-                              level:
-                                  _engine.snapshot().levelIndex ==
-                                      _snapshot.levelIndex
-                                  ? _engine.levels[_levelIndex - 1]
-                                  : _engine.levels[(_snapshot.levelIndex - 1)
-                                        .clamp(0, _engine.levels.length - 1)],
+                              level: _engine
+                                  .levels[(_snapshot.levelIndex - 1).clamp(
+                                    0,
+                                    _engine.levels.length - 1,
+                                  )],
                               width: width,
                               height: height,
                               stickmanColor: Color(_settings.stickmanColor),

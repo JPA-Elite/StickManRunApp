@@ -61,6 +61,32 @@ class Obstacle {
   /// Optional animation phase (fireball bobbing, drones, etc).
   final double phase;
 
+  /// Unique id given to spawned obstacles (0 for demo/hand-built props). Used
+  /// by GOLD RUSH to damage each obstacle only once per window.
+  final int id;
+
+  /// Current health. 0 when the obstacle has no health model (demo props).
+  final double hp;
+
+  /// Starting health (0 when the obstacle has no health model).
+  final double maxHp;
+
+  /// Seconds remaining of the white hit-flash tint (0 when not hit).
+  final double hitFlashSec;
+
+  /// Crack lines drawn on the obstacle (grows with each surviving hit).
+  final int cracks;
+
+  /// Knockback speed (px/s) pushing the obstacle away after a hit.
+  final double knockVx;
+
+  /// Extra spin angle (radians) while the obstacle flies to the far right
+  /// edge after a hit. Resets to 0 when it lands so it scrolls back upright.
+  final double knockSpin;
+
+  /// Seconds remaining to show the health bar (counts down after a hit).
+  final double barSec;
+
   const Obstacle({
     required this.type,
     required this.x,
@@ -70,6 +96,14 @@ class Obstacle {
     this.foreground = false,
     this.rotation = 0,
     this.phase = 0,
+    this.id = 0,
+    this.hp = 0,
+    this.maxHp = 0,
+    this.hitFlashSec = 0,
+    this.cracks = 0,
+    this.knockVx = 0,
+    this.knockSpin = 0,
+    this.barSec = 0,
   });
 
   RectF collisionRect() {
@@ -88,6 +122,13 @@ class Obstacle {
     double? y,
     double? rotation,
     double? phase,
+    double? hp,
+    double? maxHp,
+    double? hitFlashSec,
+    int? cracks,
+    double? knockVx,
+    double? knockSpin,
+    double? barSec,
   }) {
     return Obstacle(
       type: type,
@@ -98,6 +139,61 @@ class Obstacle {
       foreground: foreground,
       rotation: rotation ?? this.rotation,
       phase: phase ?? this.phase,
+      id: id,
+      hp: hp ?? this.hp,
+      maxHp: maxHp ?? this.maxHp,
+      hitFlashSec: hitFlashSec ?? this.hitFlashSec,
+      cracks: cracks ?? this.cracks,
+      knockVx: knockVx ?? this.knockVx,
+      knockSpin: knockSpin ?? this.knockSpin,
+      barSec: barSec ?? this.barSec,
+    );
+  }
+}
+
+/// One hit reaction on an obstacle: a dust and spark burst at the contact
+/// point plus a floating damage number. Drawn for both surviving hits and
+/// killing blows.
+@immutable
+class ObstacleHitFx {
+  final double x;
+  final double y;
+  final double remainingSec;
+  final double totalSec;
+
+  /// Damage dealt (shown as a floating number, e.g. "-150").
+  final int damage;
+
+  /// True when this hit emptied the obstacle's health.
+  final bool killed;
+
+  /// True when the hit came from a legendary skill (bigger burst, slow-mo).
+  final bool legendary;
+
+  /// Obstacle type, used to tint the dust with the obstacle's material.
+  final ObstacleType? obstacleType;
+
+  const ObstacleHitFx({
+    required this.x,
+    required this.y,
+    required this.remainingSec,
+    this.totalSec = 0.55,
+    required this.damage,
+    this.killed = false,
+    this.legendary = false,
+    this.obstacleType,
+  });
+
+  ObstacleHitFx copyWith({double? remainingSec}) {
+    return ObstacleHitFx(
+      x: x,
+      y: y,
+      remainingSec: remainingSec ?? this.remainingSec,
+      totalSec: totalSec,
+      damage: damage,
+      killed: killed,
+      legendary: legendary,
+      obstacleType: obstacleType,
     );
   }
 }

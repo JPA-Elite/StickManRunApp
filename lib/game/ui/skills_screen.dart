@@ -1104,7 +1104,10 @@ String _standardTierSummary(SkillId id, int tier) {
       return '+${c.healBonus.toStringAsFixed(0)} HP heals · '
           'start ${c.startLife.toStringAsFixed(0)} HP';
     case SkillId.smashMastery:
-      return 'Smash cooldown ${c.smashCooldownSec.toStringAsFixed(2)}s';
+      return 'Smash cooldown ${c.smashCooldownSec.toStringAsFixed(2)}s · '
+          '+${c.smashMasteryAttack} attack';
+    case SkillId.ironFist:
+      return '+${c.ironFistAttack} attack power';
     case SkillId.coinBaron:
       return 'Coin ${(c.coinValueMult * 100).round()}% · '
           'score ${(c.scoreMult * 100).round()}%';
@@ -1113,17 +1116,20 @@ String _standardTierSummary(SkillId id, int tier) {
           '+${c.endlessStartGraceSec.toStringAsFixed(0)}s grace';
     case SkillId.comboRamp:
       return 'Cap ${c.comboCap} · window ${c.comboWindowSec.toStringAsFixed(1)}s · '
-          'max ${c.comboMaxScoreMult.toStringAsFixed(1)}×';
+          'max ${c.comboMaxScoreMult.toStringAsFixed(1)}× · '
+          '+${c.comboRampAttack} attack';
     case SkillId.perfectLanding:
       return '+${c.perfectLandingBoostPx.toStringAsFixed(0)} px/s · '
           '${c.perfectLandingDurationSec.toStringAsFixed(1)}s burst';
     case SkillId.rebound:
-      return '+${c.damageGraceBonus.toStringAsFixed(1)}s hit grace';
+      return '+${c.damageGraceBonus.toStringAsFixed(1)}s hit grace · '
+          '+${c.reboundAttack} attack';
     case SkillId.shieldCharge:
       return 'Recharge every ${c.shieldChargeEveryMeters.toStringAsFixed(0)}m · '
           '+${c.shieldChargeAmount.toStringAsFixed(0)} HP';
     case SkillId.overdrive:
-      return '${c.overdriveWindowSec.toStringAsFixed(1)}s post-smash invuln';
+      return '${c.overdriveWindowSec.toStringAsFixed(1)}s post-smash invuln · '
+          '+${c.overdriveAttack} attack';
     case SkillId.coinStreak:
       return 'Burst every ${c.coinStreakEvery} coins · '
           '${c.coinStreakBurstSec.toStringAsFixed(1)}s magnet';

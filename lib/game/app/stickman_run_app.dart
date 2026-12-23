@@ -566,6 +566,7 @@ class _StickmanRunAppState extends State<StickmanRunApp>
                         soundKey: _soundKey,
                         dailyKey: _dailyKey,
                         settingsKey: _settingsKey,
+                        tutorialLevel: _selectedLevel,
                       ),
                     ),
                   // Main content — fills the screen so cards can grow as
@@ -831,6 +832,7 @@ class _BrandCard extends StatelessWidget {
   final GlobalKey? soundKey;
   final GlobalKey? dailyKey;
   final GlobalKey? settingsKey;
+  final int tutorialLevel;
 
   const _BrandCard({
     this.profileKey,
@@ -839,6 +841,7 @@ class _BrandCard extends StatelessWidget {
     this.soundKey,
     this.dailyKey,
     this.settingsKey,
+    this.tutorialLevel = 1,
   });
 
   @override
@@ -922,7 +925,11 @@ class _BrandCard extends StatelessWidget {
             onPressed: () {
               playUiTap();
               Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const StickmanGuideScreen()),
+                MaterialPageRoute(
+                  builder: (_) => StickmanGuideScreen(
+                    tutorialLevel: tutorialLevel,
+                  ),
+                ),
               );
             },
           ),

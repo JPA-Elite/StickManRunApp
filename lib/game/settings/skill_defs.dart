@@ -17,6 +17,7 @@ enum SkillId {
   shieldCharge,
   overdrive,
   coinStreak,
+  ironFist,
 }
 
 /// Describes one skill: its identity, display info, and tier cost ladder.
@@ -68,6 +69,13 @@ class SkillDef {
       name: 'SMASH MASTERY',
       icon: '☊',
       description: 'Shortens the smash cooldown so you can strike more often.',
+      costs: [50, 150, 350, 700, 1200],
+    ),
+    SkillDef(
+      id: SkillId.ironFist,
+      name: 'IRON FIST',
+      icon: '⚔',
+      description: 'Raises your attack power by 25 per tier.',
       costs: [50, 150, 350, 700, 1200],
     ),
     SkillDef(
@@ -148,6 +156,7 @@ class SkillConfig {
   final int shieldCharge;
   final int overdrive;
   final int coinStreak;
+  final int ironFist;
 
   const SkillConfig({
     this.coinMagnet = 0,
@@ -161,6 +170,7 @@ class SkillConfig {
     this.shieldCharge = 0,
     this.overdrive = 0,
     this.coinStreak = 0,
+    this.ironFist = 0,
   });
 
   /// Builds a fully-typed config from a map of owned tiers.
@@ -178,6 +188,7 @@ class SkillConfig {
       shieldCharge: t(SkillId.shieldCharge),
       overdrive: t(SkillId.overdrive),
       coinStreak: t(SkillId.coinStreak),
+      ironFist: t(SkillId.ironFist),
     );
   }
 
@@ -192,7 +203,8 @@ class SkillConfig {
       rebound > 0 ||
       shieldCharge > 0 ||
       overdrive > 0 ||
-      coinStreak > 0;
+      coinStreak > 0 ||
+      ironFist > 0;
 
   // ---- Derived numeric effects ----
 
@@ -208,6 +220,35 @@ class SkillConfig {
 
   /// Smash cooldown seconds (base 0.5 → down to ~0.3 at max).
   double get smashCooldownSec => (0.5 - 0.04 * smashMastery).clamp(0.25, 0.5);
+
+  // ---- Attack power ----
+
+  /// Base attack power with no skills.
+  static const int baseAttack = 150;
+
+  /// Attack bonus from SMASH MASTERY (+25 per tier).
+  int get smashMasteryAttack => 25 * smashMastery;
+
+  /// Attack bonus from COMBO RAMP (+15 per tier).
+  int get comboRampAttack => 15 * comboRamp;
+
+  /// Attack bonus from OVERDRIVE (+15 per tier).
+  int get overdriveAttack => 15 * overdrive;
+
+  /// Attack bonus from REBOUND (+10 per tier).
+  int get reboundAttack => 10 * rebound;
+
+  /// Attack bonus from IRON FIST (+25 per tier).
+  int get ironFistAttack => 25 * ironFist;
+
+  /// Total attack power used by smash hits and legendary skills.
+  int get attackPower =>
+      baseAttack +
+      smashMasteryAttack +
+      comboRampAttack +
+      overdriveAttack +
+      reboundAttack +
+      ironFistAttack;
 
   /// Coin value score multiplier (base coin = 10 → up to +50%).
   double get coinValueMult => 1 + 0.10 * coinBaron;

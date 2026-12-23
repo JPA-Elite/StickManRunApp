@@ -354,6 +354,7 @@ double _defaultTestPhaseFor(SkillId? skillId, LegendarySkill? legendaryId) {
     case SkillId.healEfficiency:
       return 0.52;
     case SkillId.smashMastery:
+    case SkillId.ironFist:
       return 0.42;
     case SkillId.coinBaron:
       return 0.36;
@@ -404,6 +405,7 @@ double _loopSecondsFor(SkillId? skillId, LegendarySkill? legendaryId) {
     case SkillId.shieldCharge:
       return shortLoop;
     case SkillId.smashMastery:
+    case SkillId.ironFist:
     case SkillId.comboRamp:
     case SkillId.overdrive:
     case SkillId.coinStreak:
@@ -561,6 +563,7 @@ StickmanRunSnapshot _baseSnapshot({
   List<PowerUp> powerUps = const [],
   List<SmashDebris> smashDebris = const [],
   List<SmashScorePopup> smashScorePopups = const [],
+  List<ObstacleHitFx> hitFx = const [],
   double damageFlashSec = 0,
   double damageGraceSec = 0,
   double healFlashSec = 0,
@@ -614,6 +617,7 @@ StickmanRunSnapshot _baseSnapshot({
     powerUps: powerUps,
     smashDebris: smashDebris,
     smashScorePopups: smashScorePopups,
+    hitFx: hitFx,
     timeSec: timeSec,
     hitCount: 0,
     skillDamageCount: 0,
@@ -683,6 +687,8 @@ _DemoFrame _standardFrame(
       return _demoHealEfficiency(width, height, tSec, loopSec, clock);
     case SkillId.smashMastery:
       return _demoSmashMastery(width, height, tSec, loopSec, clock);
+    case SkillId.ironFist:
+      return _demoIronFist(width, height, tSec, loopSec, clock);
     case SkillId.coinBaron:
       return _demoCoinBaron(width, height, tSec, loopSec, clock);
     case SkillId.endlessStamina:
@@ -865,6 +871,96 @@ _DemoFrame _demoSmashMastery(
       smashScorePopups: popups,
     ),
     badge: badge,
+  );
+}
+
+_DemoFrame _demoIronFist(
+  double w,
+  double h,
+  double tSec,
+  double loopSec,
+  double clock,
+) {
+  final groundY = h * 0.78;
+  final rx = _runnerX(w);
+  const hitAt = 0.40;
+  final local = tSec - hitAt;
+  final cactus = _cactusAt(rx + w * 0.16, groundY);
+  final maxHp = StickmanRunEngine.obstacleMaxHealth(cactus.type);
+  // One base smash hit (150 attack) on a cactus: it survives with 120 HP.
+  final hp = max(0.0, maxHp - 150);
+
+  var smashActive = false;
+  var smashRemaining = 0.0;
+  var badge = 'IRON FIST · ATK 150';
+  final obstacles = <Obstacle>[];
+  final hitFx = <ObstacleHitFx>[];
+  final popups = <SmashScorePopup>[];
+
+  if (local < 0) {
+    obstacles.add(cactus.copyWith(hp: maxHp, maxHp: maxHp));
+  } else if (local < 0.75) {
+    smashActive = local < 0.7;
+    smashRemaining = max(0.0, 0.7 - local);
+    if (local < 0.55) {
+      hitFx.add(
+        ObstacleHitFx(
+          x: cactus.x + cactus.width / 2,
+          y: cactus.y + cactus.height / 2,
+          remainingSec: 0.55 - local,
+          totalSec: 0.55,
+          damage: 150,
+          obstacleType: cactus.type,
+        ),
+      );
+    }
+    if (local > 0.22 && local < 1.02) {
+      popups.addAll(
+        _popupAt(
+          cactus.x + cactus.width / 2,
+          cactus.y + cactus.height / 2,
+          local - 0.22,
+          score: 5,
+        ),
+      );
+    }
+    // Knockback: the survivor tumbles back to the far right edge.
+    const farRightGap = 60.0;
+    final push = min(w + farRightGap - cactus.x, 1800.0 * local);
+    final spinRadius = max(
+      10.0,
+      cactus.width * 0.35 + cactus.height * 0.20,
+    );
+    obstacles.add(
+      cactus.copyWith(
+        x: cactus.x + max(0.0, push),
+        hp: hp,
+        maxHp: maxHp,
+        cracks: 1,
+        hitFlashSec: max(0.0, 0.08 - local),
+        barSec: max(0.0, 1.5 - local),
+        knockSpin: max(0.0, push) / spinRadius,
+      ),
+    );
+    badge = local < 0.14 ? 'IMPACT! -150' : 'ATK 150 · HP ${hp.round()}/$maxHp';
+  } else {
+    obstacles.add(cactus.copyWith(hp: maxHp, maxHp: maxHp));
+  }
+
+  return _DemoFrame(
+    snapshot: _baseSnapshot(
+      width: w,
+      height: h,
+      timeSec: clock,
+      runnerX: rx,
+      obstacles: obstacles,
+      smashActive: smashActive,
+      smashRemainingSec: smashRemaining,
+      hitFx: hitFx,
+      smashScorePopups: popups,
+    ),
+    badge: badge,
+    accent: const Color(0xFFFFB03A),
   );
 }
 

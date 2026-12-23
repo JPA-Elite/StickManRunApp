@@ -1,3 +1,5 @@
+import 'skill_defs.dart';
+
 /// Cinematic rank tiers, driven by total accumulated score.
 /// L1 = <10k, L2 = 10k–20k, L3 = 20k–30k, and so on.
 class RankTier {
@@ -31,3 +33,12 @@ RankTier rankForScore(int total) {
     nextMilestone: level * 10000,
   );
 }
+
+/// Attack power gained from the player's rank: +50 per rank above ROOKIE.
+int rankAttackBonus(int rankLevel) =>
+    50 * (rankLevel - 1).clamp(0, rankTierNames.length - 1);
+
+/// Base attack power at a rank: ROOKIE 150, RUNNER 200, SPRINTER 250, and so
+/// on up to LEGEND 400 (skill bonuses are added on top of this).
+int rankBaseAttack(int rankLevel) =>
+    SkillConfig.baseAttack + rankAttackBonus(rankLevel);

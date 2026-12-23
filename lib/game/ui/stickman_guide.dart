@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../audio/audio_controller.dart';
+import '../engine/entities.dart';
+import '../engine/stickman_run_engine.dart';
 import '../settings/game_settings.dart';
 import '../settings/legendary_defs.dart';
 import '../settings/settings_controller.dart';
 import '../settings/skill_controller.dart';
 import 'coin_amount.dart';
 import 'first_visit_hint.dart';
-import 'tour_replay_signal.dart';
+import 'stickman_run_screen.dart';
 
 /// All things the guide can describe: every obstacle type plus the
 /// collectibles (coins and power-ups).
@@ -125,7 +128,18 @@ const List<GuideItem> collectibleGuideItems = [
 /// every obstacle and collectible, each with a mini glyph and a short
 /// definition. The header holds a back icon.
 class StickmanGuideScreen extends StatelessWidget {
-  const StickmanGuideScreen({super.key});
+  /// Level used when REPLAY TUTORIAL runs the live tutorial from this page.
+  final int tutorialLevel;
+
+  /// True when this guide is open over a paused run. A replayed tutorial then
+  /// returns to this guide and the run resumes when the guide closes.
+  final bool openedFromGame;
+
+  const StickmanGuideScreen({
+    super.key,
+    this.tutorialLevel = 1,
+    this.openedFromGame = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -184,7 +198,10 @@ class StickmanGuideScreen extends StatelessWidget {
                           'and legendary combo.',
                     ),
                     const _SectionHeader('HOW TO PLAY'),
-                    const _ReplayTutorialButton(),
+                    _ReplayTutorialButton(
+                      tutorialLevel: tutorialLevel,
+                      openedFromGame: openedFromGame,
+                    ),
                     const SizedBox(height: 4),
                     const _HowToItems(),
                     const SizedBox(height: 14),
@@ -320,21 +337,40 @@ class _LegendaryRow extends StatelessWidget {
   }
 }
 
-/// Opens the first-run walkthrough again in replay mode (returns here on
-/// CLOSE / DONE).
+/// Replays the live in-run tutorial from this guide. When the tutorial is
+/// closed or finished, it pops straight back to this guide; the guide (and any
+/// paused game underneath it) stays alive and resumes on close. Completion
+/// state is never touched.
 class _ReplayTutorialButton extends StatelessWidget {
-  const _ReplayTutorialButton();
+  final int tutorialLevel;
+  final bool openedFromGame;
+
+  const _ReplayTutorialButton({
+    required this.tutorialLevel,
+    required this.openedFromGame,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Align(
       alignment: Alignment.centerLeft,
       child: OutlinedButton.icon(
-        onPressed: () {
+        onPressed: () async {
           playPageOpen();
-          // Root app returns to the home route and restarts the coach tour in
-          // replay mode; completion state is never touched.
-          TourReplaySignal.requestReplay();
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => StickmanRunScreen(
+                initialLevel: tutorialLevel,
+                liveTutorial: true,
+                tutorialReplay: true,
+              ),
+            ),
+          );
+          // Over a paused run the tutorial's music must pause again while
+          // this guide stays open; the run resumes when the guide closes.
+          if (openedFromGame) {
+            AudioController.effectiveInstance.pauseMusic();
+          }
         },
         icon: const Icon(Icons.replay_rounded, size: 16, color: Colors.yellow),
         label: const Text(
@@ -505,6 +541,39 @@ class _HowToRow extends StatelessWidget {
   }
 }
 
+/// Maps an obstacle guide entry to its engine obstacle type (null for
+/// collectibles, which have no health).
+ObstacleType? _obstacleTypeFor(GuideKind kind) {
+  switch (kind) {
+    case GuideKind.spike:
+      return ObstacleType.spike;
+    case GuideKind.cactus:
+      return ObstacleType.cactus;
+    case GuideKind.stalagmite:
+      return ObstacleType.stalagmite;
+    case GuideKind.rollingRock:
+      return ObstacleType.rollingRock;
+    case GuideKind.drone:
+      return ObstacleType.drone;
+    case GuideKind.laser:
+      return ObstacleType.laser;
+    case GuideKind.bat:
+      return ObstacleType.bat;
+    case GuideKind.fireJet:
+      return ObstacleType.fireJet;
+    case GuideKind.fireball:
+      return ObstacleType.fireball;
+    case GuideKind.pendulumMine:
+      return ObstacleType.pendulumMine;
+    case GuideKind.coin:
+    case GuideKind.shield:
+    case GuideKind.magnet:
+    case GuideKind.heal25:
+    case GuideKind.heal50:
+      return null;
+  }
+}
+
 class _GuideRow extends StatelessWidget {
   final GuideItem item;
 
@@ -512,6 +581,10 @@ class _GuideRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final obstacleType = _obstacleTypeFor(item.kind);
+    final health = obstacleType == null
+        ? null
+        : StickmanRunEngine.obstacleMaxHealth(obstacleType).round();
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -541,6 +614,18 @@ class _GuideRow extends StatelessWidget {
                     height: 1.25,
                   ),
                 ),
+                if (health != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'HEALTH $health',
+                    style: const TextStyle(
+                      color: Color(0xFFFF8A5C),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

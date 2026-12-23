@@ -71,6 +71,9 @@ class ProfileScreen extends StatelessWidget {
                           ? 1.0
                           : ((total - prevMilestone) / 10000).clamp(0.0, 1.0);
                   final mission = DailyMissionController.instance;
+                  final attackPower =
+                      SkillController.instance.config.attackPower +
+                      rankAttackBonus(tier.level);
 
                   return SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
@@ -193,6 +196,22 @@ class ProfileScreen extends StatelessWidget {
                                 history.accumulatedPlaySec,
                               ),
                               accent: const Color(0xFF4DD8FF),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            _StatTile(
+                              label: 'ATTACK POWER',
+                              value: '$attackPower',
+                              accent: const Color(0xFFFF8A5C),
+                            ),
+                            const SizedBox(width: 10),
+                            _StatTile(
+                              label: 'RANK BONUS',
+                              value: '+${rankAttackBonus(tier.level)} ATK',
+                              accent: const Color(0xFFFFB03A),
                             ),
                           ],
                         ),
@@ -365,6 +384,7 @@ class _JourneySection extends StatelessWidget {
                   child: _JourneyNode(
                     name: rankTierNames[i - 1],
                     milestone: i == 1 ? 'START' : '${(i - 1) * 10}K',
+                    attack: rankBaseAttack(i),
                     state: i < currentLevel
                         ? _JourneyState.cleared
                         : i == currentLevel
@@ -386,11 +406,13 @@ enum _JourneyState { cleared, current, locked }
 class _JourneyNode extends StatelessWidget {
   final String name;
   final String milestone;
+  final int attack;
   final _JourneyState state;
 
   const _JourneyNode({
     required this.name,
     required this.milestone,
+    required this.attack,
     required this.state,
   });
 
@@ -473,6 +495,21 @@ class _JourneyNode extends StatelessWidget {
                 : const Color(0xFFFFD700),
             fontWeight: FontWeight.w800,
             fontSize: 7.5,
+          ),
+        ),
+        const SizedBox(height: 1),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            'ATK $attack',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: state == _JourneyState.locked
+                  ? Colors.white.withValues(alpha: 0.3)
+                  : const Color(0xFFFF8A5C),
+              fontWeight: FontWeight.w800,
+              fontSize: 7.5,
+            ),
           ),
         ),
       ],

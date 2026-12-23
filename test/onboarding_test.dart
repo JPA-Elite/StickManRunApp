@@ -796,8 +796,8 @@ void main() {
     );
 
     testWidgets(
-      'Stickman Guide REPLAY TUTORIAL starts the coach tour and CLOSE exits '
-      'without changing completion',
+      'Stickman Guide REPLAY TUTORIAL runs the live tutorial and CLOSE '
+      'returns to the guide without changing completion',
       (tester) async {
         await setLandscape(tester, const Size(800, 400));
         SharedPreferences.setMockInitialValues({
@@ -817,25 +817,22 @@ void main() {
         await tester.pump();
         await press(tester, find.text('REPLAY TUTORIAL'));
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 700));
-        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
 
-        expect(find.text('STICKMAN GUIDE'), findsNothing);
+        expect(find.byType(StickmanRunScreen), findsOneWidget);
         expect(
-          find.byKey(const ValueKey('coach-tour-overlay')),
+          find.byKey(const ValueKey('live-tutorial-overlay')),
           findsOneWidget,
         );
-        expect(find.text('PROFILE & RANK'), findsOneWidget);
-        expect(find.text(tourProgress(0)), findsOneWidget);
+        expect(find.byKey(const ValueKey('coach-tour-overlay')), findsNothing);
         expect(find.text('CLOSE'), findsOneWidget);
         expect(find.text('SKIP'), findsNothing);
 
-        await press(tester, find.byKey(const ValueKey('coach-skip')));
+        await press(tester, find.byKey(const ValueKey('tutorial-skip')));
         await tester.pump(const Duration(milliseconds: 400));
 
-        expect(find.byKey(const ValueKey('coach-tour-overlay')), findsNothing);
-        expect(find.text('PROFILE & RANK'), findsNothing);
-        expect(find.text('PLAY LEVEL'), findsOneWidget);
+        expect(find.byType(StickmanRunScreen), findsNothing);
+        expect(find.text('STICKMAN GUIDE'), findsOneWidget);
         expect(OnboardingController.instance.needsTour, isFalse);
         expect(prefs.getInt(_tourKey), OnboardingController.tourVersion);
       },
