@@ -1023,8 +1023,9 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
   /// Pause + guide buttons, centered at the top. Visible only while running.
   Widget _buildTopButtons() {
     final isRunning = _snapshot.status == GameStatus.running;
-    if (!isRunning || _paused || _cinematicActive)
+    if (!isRunning || _paused || _cinematicActive) {
       return const SizedBox.shrink();
+    }
 
     return Positioned(
       top: 0,
@@ -1379,18 +1380,18 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
           width: 86,
           padding: const EdgeInsets.fromLTRB(10, 5, 10, 7),
           decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.55),
+            color: Colors.black.withValues(alpha: 0.55),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: ready
-                  ? Colors.red.withOpacity(0.9)
-                  : Colors.white.withOpacity(0.15),
+                  ? Colors.red.withValues(alpha: 0.9)
+                  : Colors.white.withValues(alpha: 0.15),
               width: 1.5,
             ),
             boxShadow: ready
                 ? [
                     BoxShadow(
-                      color: Colors.red.withOpacity(0.5),
+                      color: Colors.red.withValues(alpha: 0.5),
                       blurRadius: 16,
                       spreadRadius: 1,
                     ),
@@ -1406,7 +1407,7 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
                 weight: 900,
                 color: ready
                     ? Colors.redAccent
-                    : Colors.white.withOpacity(0.45),
+                    : Colors.white.withValues(alpha: 0.45),
               ),
               const SizedBox(height: 3),
               SizedBox(
@@ -1416,9 +1417,9 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
                   borderRadius: BorderRadius.circular(2),
                   child: LinearProgressIndicator(
                     value: isRunning ? fill : 1,
-                    backgroundColor: Colors.white.withOpacity(0.1),
+                    backgroundColor: Colors.white.withValues(alpha: 0.1),
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      ready ? Colors.redAccent : Colors.white.withOpacity(0.3),
+                      ready ? Colors.redAccent : Colors.white.withValues(alpha: 0.3),
                     ),
                   ),
                 ),
@@ -1539,9 +1540,9 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
                 borderRadius: BorderRadius.circular(3 * s),
                 child: LinearProgressIndicator(
                   value: isRunning ? (1 - _snapshot.smashCooldownSec / 1.2) : 1,
-                  backgroundColor: Colors.white.withOpacity(0.08),
+                  backgroundColor: Colors.white.withValues(alpha: 0.08),
                   valueColor: AlwaysStoppedAnimation<Color>(
-                    canSmash ? glowRed : Colors.grey.withOpacity(0.5),
+                    canSmash ? glowRed : Colors.grey.withValues(alpha: 0.5),
                   ),
                 ),
               ),
@@ -1556,7 +1557,7 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
                 boxShadow: canSmash
                     ? [
                         BoxShadow(
-                          color: Colors.red.withOpacity(0.5),
+                          color: Colors.red.withValues(alpha: 0.5),
                           blurRadius: 18,
                           spreadRadius: 2,
                         ),
@@ -1580,34 +1581,34 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
                 style: ElevatedButton.styleFrom(
                   backgroundColor: canSmash
                       ? activeRed
-                      : activeRed.withOpacity(0.15),
+                      : activeRed.withValues(alpha: 0.15),
                   foregroundColor: Colors.white,
-                  disabledForegroundColor: Colors.white.withOpacity(0.3),
-                  disabledBackgroundColor: activeRed.withOpacity(0.08),
+                  disabledForegroundColor: Colors.white.withValues(alpha: 0.3),
+                  disabledBackgroundColor: activeRed.withValues(alpha: 0.08),
                   shape: CircleBorder(
                     side: BorderSide(
                       color: canSmash
-                          ? Colors.white.withOpacity(0.7)
-                          : Colors.white.withOpacity(0.1),
+                          ? Colors.white.withValues(alpha: 0.7)
+                          : Colors.white.withValues(alpha: 0.1),
                       width: 3 * s,
                     ),
                   ),
                   elevation: canSmash ? 12 : 2,
-                  shadowColor: Colors.redAccent.withOpacity(0.6),
+                  shadowColor: Colors.redAccent.withValues(alpha: 0.6),
                   padding: EdgeInsets.zero,
                 ),
                 child: Transform(
                   alignment: Alignment.center,
                   transform: Matrix4.identity()
                     ..rotateZ(pi / 4)
-                    ..scale(-1.0, 1.0, 1.0),
+                    ..scaleByDouble(-1.0, 1.0, 1.0, 1.0),
                   child: Icon(
                     Icons.sports_mma,
                     size: 30 * s,
                     weight: 900,
                     color: canSmash
                         ? Colors.white
-                        : Colors.white.withOpacity(0.3),
+                        : Colors.white.withValues(alpha: 0.3),
                   ),
                 ),
               ),
@@ -1622,11 +1623,11 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
     required bool isRunning,
     required Color activeColor,
   }) {
-    final disabled = activeColor.withOpacity(0.3);
+    final disabled = activeColor.withValues(alpha: 0.3);
     return ElevatedButton.styleFrom(
       backgroundColor: isRunning ? activeColor : disabled,
       foregroundColor: Colors.black,
-      disabledForegroundColor: Colors.black.withOpacity(0.3),
+      disabledForegroundColor: Colors.black.withValues(alpha: 0.3),
       disabledBackgroundColor: disabled,
       shape: const CircleBorder(),
       elevation: 6,
@@ -1742,9 +1743,9 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
                                     vertical: 14,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: Colors.black.withOpacity(0.6),
+                                    color: Colors.black.withValues(alpha: 0.6),
                                     border: Border.all(
-                                      color: Colors.white.withOpacity(0.9),
+                                      color: Colors.white.withValues(alpha: 0.9),
                                       width: 3,
                                     ),
                                     borderRadius: BorderRadius.circular(18),
@@ -1782,7 +1783,7 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
                                           style: TextStyle(
                                             fontSize: 14,
                                             fontWeight: FontWeight.w700,
-                                            color: Colors.white.withOpacity(
+                                            color: Colors.white.withValues(alpha: 
                                               isReady ? flicker : 1.0,
                                             ),
                                           ),
@@ -1793,7 +1794,7 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
                                           ElevatedButton(
                                             style: ElevatedButton.styleFrom(
                                               backgroundColor: Colors.white
-                                                  .withOpacity(0.9),
+                                                  .withValues(alpha: 0.9),
                                               foregroundColor: Colors.black,
                                               shape: RoundedRectangleBorder(
                                                 borderRadius:
@@ -1890,7 +1891,7 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
                                                   ),
                                               elevation: 6,
                                               shadowColor: Colors.redAccent
-                                                  .withOpacity(0.5),
+                                                  .withValues(alpha: 0.5),
                                             ),
                                           ),
                                         ),
@@ -1903,7 +1904,7 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
                                               'Tap to start the next run (same level for now)',
                                               style: TextStyle(
                                                 fontSize: 12,
-                                                color: Colors.white.withOpacity(
+                                                color: Colors.white.withValues(alpha: 
                                                   0.85,
                                                 ),
                                                 fontWeight: FontWeight.w700,
@@ -1978,10 +1979,10 @@ class _StartRunButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return ElevatedButton(
       style: ElevatedButton.styleFrom(
-        backgroundColor: Colors.white.withOpacity(0.9),
+        backgroundColor: Colors.white.withValues(alpha: 0.9),
         foregroundColor: Colors.black,
-        disabledBackgroundColor: Colors.white.withOpacity(0.25),
-        disabledForegroundColor: Colors.black.withOpacity(0.5),
+        disabledBackgroundColor: Colors.white.withValues(alpha: 0.25),
+        disabledForegroundColor: Colors.black.withValues(alpha: 0.5),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       ),

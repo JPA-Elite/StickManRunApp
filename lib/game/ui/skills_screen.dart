@@ -42,11 +42,8 @@ class _SkillsScreenState extends State<SkillsScreen> {
   final Color _gold = const Color(0xFFFFD700);
   final Color _crimson = const Color(0xFFFF5C8A);
 
-  int _tabIndex = 0;
-
   /// Index of the active tab (0 = STANDARD, 1 = LEGENDARY).
-  int get _activeTab => _tabIndex;
-  set _activeTab(int v) => _tabIndex = v;
+  int _activeTab = 0;
 
   /// Scroll controller for the legendary list so the empty slot shop
   /// affordance can scroll the unowned cards into view.

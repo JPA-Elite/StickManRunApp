@@ -701,7 +701,7 @@ class _SegmentButton<T> extends StatelessWidget {
           boxShadow: active
               ? [
                   BoxShadow(
-                    color: Colors.yellow.withOpacity(0.35),
+                    color: Colors.yellow.withValues(alpha: 0.35),
                     blurRadius: 10,
                     spreadRadius: 0,
                   ),
@@ -751,7 +751,7 @@ class _ArcadeSwitch extends StatelessWidget {
           boxShadow: value
               ? [
                   BoxShadow(
-                    color: Colors.yellow.withOpacity(0.4),
+                    color: Colors.yellow.withValues(alpha: 0.4),
                     blurRadius: 10,
                     spreadRadius: 1,
                   ),
@@ -820,8 +820,7 @@ class _StickmanColorPicker extends StatelessWidget {
 
   static Color _iconColorFor(int swatch) {
     final c = Color(swatch);
-    final luminance =
-        (0.299 * c.red + 0.587 * c.green + 0.114 * c.blue) / 255.0;
+    final luminance = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
     return luminance > 0.5 ? Colors.black : Colors.white;
   }
 
@@ -849,7 +848,7 @@ class _StickmanColorPicker extends StatelessWidget {
                   boxShadow: color == selected
                       ? [
                           BoxShadow(
-                            color: Colors.yellow.withOpacity(0.4),
+                            color: Colors.yellow.withValues(alpha: 0.4),
                             blurRadius: 10,
                             spreadRadius: 1,
                           ),

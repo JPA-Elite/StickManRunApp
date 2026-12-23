@@ -422,7 +422,7 @@ class _ButtonCustomizeScreenState extends State<ButtonCustomizeScreen> {
             shape: BoxShape.circle,
             boxShadow: [
               BoxShadow(
-                color: Colors.red.withOpacity(0.5),
+                color: Colors.red.withValues(alpha: 0.5),
                 blurRadius: 18,
                 spreadRadius: 2,
               ),
@@ -435,19 +435,19 @@ class _ButtonCustomizeScreenState extends State<ButtonCustomizeScreen> {
               foregroundColor: Colors.white,
               shape: CircleBorder(
                 side: BorderSide(
-                  color: Colors.white.withOpacity(0.7),
+                  color: Colors.white.withValues(alpha: 0.7),
                   width: 3 * scale,
                 ),
               ),
               elevation: 12,
-              shadowColor: Colors.redAccent.withOpacity(0.6),
+              shadowColor: Colors.redAccent.withValues(alpha: 0.6),
               padding: EdgeInsets.zero,
             ),
             child: Transform(
               alignment: Alignment.center,
               transform: Matrix4.identity()
                 ..rotateZ(3.141592653589793 / 4)
-                ..scale(-1.0, 1.0, 1.0),
+                ..scaleByDouble(-1.0, 1.0, 1.0, 1.0),
               child: Icon(Icons.sports_mma, size: 30 * scale, weight: 900),
             ),
           ),

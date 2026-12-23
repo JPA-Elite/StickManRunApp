@@ -120,7 +120,7 @@ Declared in `lib/game/engine/entities.dart` (`ObstacleType`). All are immutable 
 | Fire jet | 120 | 3, 5, 6 | Volcano flame vent |
 | Spike | 100 | 1, 2, 3, 4, 5, 6 | Ground hazard; jump over it |
 
-**Obstacle health:** every obstacle has HP. A hit deals the player's attack power (base 150 + rank bonus + skill bonuses). If HP reaches 0 the obstacle breaks with the smash debris effect. If HP remains, the obstacle is knocked back to the far right edge while tumbling realistically, lands off screen upright and comes in again from the right (so it must be hit again), shows cracks and a health bar (the bar only appears after the obstacle takes damage), and a damage number pops at the impact point. Hits freeze motion briefly, add camera shake and (for legendary hits) a short slow motion. The Stickman Guide lists the health of every obstacle.
+**Obstacle health:** every obstacle has HP. A hit deals the player's attack power (base 150 + rank bonus + skill bonuses). If HP reaches 0 the obstacle breaks with the smash debris effect. If HP remains, the obstacle is knocked back to the far right edge while tumbling realistically, lands off screen upright and comes in again from the right (so it must be hit again), shows cracks and a health bar (the bar only appears after the obstacle takes damage), and a damage number pops at the impact point. Hits add a short camera shake and (for legendary hits) a short slow motion, without a pause or freeze. The Stickman Guide lists the health of every obstacle.
 
 Spawn logic: weighted `ObstacleSpawnRule`s per level with a `ruleOrder` rotation; gaps get slight random variation so patterns never feel robotic.
 
@@ -421,7 +421,7 @@ flutter build apk --release
 
 - Release signing reads `android/key.properties` (gitignored — never commit it or the `.jks`). Without it, the Gradle config signs with debug keys so `flutter run --release` still works.
 - Recent builds also copy the output to a `stickman-run.apk` alias next to `app-release.apk` (see `android/app/build.gradle.kts`).
-- Package: `com.stickmanrun.app` · version `1.0.4+4` (see `pubspec.yaml`).
+- Package: `com.stickmanrun.app` · version `1.0.5+5` (see `pubspec.yaml`).
 
 ---
 

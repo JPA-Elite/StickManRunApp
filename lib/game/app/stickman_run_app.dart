@@ -3,7 +3,6 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../audio/audio_controller.dart';
 import '../audio/sound_effects.dart';
@@ -510,7 +509,7 @@ class _StickmanRunAppState extends State<StickmanRunApp>
       // follow real controls onto the Settings and button-editor routes.
       builder: (context, child) => Focus(
         autofocus: true,
-        onKeyEvent: (_, __) {
+        onKeyEvent: (_, _) {
           AudioController.effectiveInstance.notifyUserInteraction();
           return KeyEventResult.ignored;
         },
@@ -522,7 +521,7 @@ class _StickmanRunAppState extends State<StickmanRunApp>
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (child != null) child,
+              ?child,
               _buildCoachTourOverlay(),
             ],
           ),
@@ -607,7 +606,7 @@ class _StickmanRunAppState extends State<StickmanRunApp>
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
-                                color: Colors.white.withOpacity(0.7),
+                                color: Colors.white.withValues(alpha: 0.7),
                               ),
                             ),
                             const SizedBox(height: 28),
@@ -631,7 +630,7 @@ class _StickmanRunAppState extends State<StickmanRunApp>
                                       ),
                                       boxShadow: [
                                         BoxShadow(
-                                          color: Colors.yellow.withOpacity(
+                                          color: Colors.yellow.withValues(alpha: 
                                             0.35 + pulse * 0.3,
                                           ),
                                           blurRadius: 24 + pulse * 14,
@@ -849,7 +848,7 @@ class _BrandCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(22),
-        color: Colors.white.withOpacity(0.06),
+        color: Colors.white.withValues(alpha: 0.06),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Row(
@@ -996,13 +995,8 @@ class _BrandCard extends StatelessWidget {
 /// the wrapped button's own tap handling is never interfered with.
 class _PressableScale extends StatefulWidget {
   final Widget child;
-  final double scale;
 
-  const _PressableScale({
-    super.key,
-    required this.child,
-    this.scale = 0.9,
-  });
+  const _PressableScale({super.key, required this.child});
 
   @override
   State<_PressableScale> createState() => _PressableScaleState();
@@ -1018,7 +1012,7 @@ class _PressableScaleState extends State<_PressableScale> {
       onPointerUp: (_) => setState(() => _pressed = false),
       onPointerCancel: (_) => setState(() => _pressed = false),
       child: AnimatedScale(
-        scale: _pressed ? widget.scale : 1.0,
+        scale: _pressed ? 0.9 : 1.0,
         duration: const Duration(milliseconds: 110),
         curve: Curves.easeOut,
         child: widget.child,
@@ -1206,7 +1200,7 @@ class _RunnerProfile extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${total} / ${tier.nextMilestone}',
+                  '$total / ${tier.nextMilestone}',
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
@@ -1319,7 +1313,7 @@ class _LevelUpCelebration extends StatelessWidget {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              '${rank.name} LV ${tier}',
+                              '${rank.name} LV $tier',
                               style: TextStyle(
                                 fontSize: 30,
                                 fontWeight: FontWeight.w900,

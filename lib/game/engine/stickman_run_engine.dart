@@ -257,7 +257,7 @@ class StickmanRunEngine {
   GameSettings _settings;
 
   /// Active skill effects (always-on once owned).
-  SkillConfig _skills;
+  final SkillConfig _skills;
 
   /// Owned legendary skills (single-purchase, combo/hold-triggered).
   final Set<LegendarySkill> _legendaries;
@@ -336,9 +336,6 @@ class StickmanRunEngine {
   /// Cinematic bursts spawned when obstacles break.
   final List<ObstacleDeathFx> _obstacleDeaths = [];
 
-  /// Remaining seconds of the per-hit freeze (all motion paused).
-  double _hitFreezeSec = 0;
-
   /// Remaining seconds of the per-hit camera shake, its full length and its
   /// strength (0..1). A kill or legendary hit shakes harder than a plain hit.
   double _hitShakeSec = 0;
@@ -354,15 +351,11 @@ class StickmanRunEngine {
   /// GOLD RUSH: ids of obstacles already damaged in the current window.
   final Set<int> _goldRushHitIds = {};
 
-  /// Hit-freeze lengths (seconds): plain hit, kill or legendary hit.
-  static const double _hitFreezeHitSec = 0.04;
-  static const double _hitFreezeBreakSec = 0.07;
-
   /// Camera-shake lengths (seconds) and strengths for hit vs kill/legendary.
-  static const double _hitShakeHitSec = 0.12;
-  static const double _hitShakeBreakSec = 0.20;
-  static const double _hitShakeHitAmp = 0.55;
-  static const double _hitShakeBreakAmp = 1.0;
+  static const double _hitShakeHitSec = 0.10;
+  static const double _hitShakeBreakSec = 0.14;
+  static const double _hitShakeHitAmp = 0.35;
+  static const double _hitShakeBreakAmp = 0.65;
 
   /// Duration of the legendary-hit slow motion (real seconds).
   static const double _slowMoLegendarySec = 0.08;
@@ -380,9 +373,6 @@ class StickmanRunEngine {
 
   /// Life of an obstacle death burst.
   static const double _deathFxDurationSec = 0.45;
-
-  /// Short slow motion added on a killing blow (real seconds).
-  static const double _slowMoKillSec = 0.045;
 
   /// Cap on live smash debris particles.
   static const int _maxSmashDebris = 140;
@@ -815,7 +805,6 @@ class StickmanRunEngine {
     _hitFx.clear();
     _obstacleDeaths.clear();
     _goldRushHitIds.clear();
-    _hitFreezeSec = 0;
     _hitShakeSec = 0;
     _hitShakeDur = 0;
     _hitShakeAmp = 0;
@@ -1131,14 +1120,9 @@ class StickmanRunEngine {
       ),
     );
 
-    // Hit-freeze: plain hit 0.04s, kill or legendary hit 0.07s.
-    _hitFreezeSec = max(
-      _hitFreezeSec,
-      (killed || legendary) ? _hitFreezeBreakSec : _hitFreezeHitSec,
-    );
-
     // Camera shake: bigger on a kill or legendary hit. A stronger shake
-    // replaces a weaker one that is still fading.
+    // replaces a weaker one that is still fading. The world never pauses, so
+    // hits and kills stay smooth.
     final shakeDur = (killed || legendary)
         ? _hitShakeBreakSec
         : _hitShakeHitSec;
@@ -1156,9 +1140,6 @@ class StickmanRunEngine {
 
     if (legendary) {
       _slowMoRealSec = max(_slowMoRealSec, _slowMoLegendarySec);
-    } else if (killed) {
-      // A killing blow gets a tiny slow-mo beat so the break reads clearly.
-      _slowMoRealSec = max(_slowMoRealSec, _slowMoKillSec);
     }
 
     if (killed) {
@@ -1771,12 +1752,6 @@ class StickmanRunEngine {
 
     if (_status != GameStatus.running) {
       _timeSec += dtSec;
-      return;
-    }
-
-    // Hit-freeze: all motion stops for a few frames on a hit so it lands hard.
-    if (_hitFreezeSec > 0) {
-      _hitFreezeSec = max(0, _hitFreezeSec - dtSec);
       return;
     }
 

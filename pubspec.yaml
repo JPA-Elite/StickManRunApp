@@ -1,7 +1,7 @@
 name: flutter_app
 description: "Stickman Run game (stickman running + obstacles)."
 publish_to: 'none'
-version: 1.0.4+4
+version: 1.0.5+5
 
 environment:
   sdk: ^3.11.5
