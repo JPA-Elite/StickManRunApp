@@ -421,7 +421,7 @@ flutter build apk --release
 
 - Release signing reads `android/key.properties` (gitignored — never commit it or the `.jks`). Without it, the Gradle config signs with debug keys so `flutter run --release` still works.
 - Recent builds also copy the output to a `stickman-run.apk` alias next to `app-release.apk` (see `android/app/build.gradle.kts`).
-- Package: `com.stickmanrun.app` · version `1.0.3+3` (see `pubspec.yaml`).
+- Package: `com.stickmanrun.app` · version `1.0.4+4` (see `pubspec.yaml`).
 
 ---
 
