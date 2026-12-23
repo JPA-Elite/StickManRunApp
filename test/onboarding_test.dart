@@ -111,23 +111,67 @@ void main() {
     expect(find.text("YOU'RE READY!"), findsOneWidget);
   }
 
+  Future<void> finishGesturesTutorial(WidgetTester tester) async {
+    await tester.fling(
+      find.byType(StickmanRunScreen),
+      const Offset(0, -260),
+      1000,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.text('CRAWL!'), findsOneWidget);
+    await tester.fling(
+      find.byType(StickmanRunScreen),
+      const Offset(0, 260),
+      1000,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.text('SMASH!'), findsOneWidget);
+    await tester.tapAt(const Offset(320, 240));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.text('COLLECT COINS!'), findsOneWidget);
+    await press(tester, find.byKey(const ValueKey('tutorial-next')));
+    expect(find.text('PAUSE & GUIDE'), findsOneWidget);
+    await press(tester, find.byKey(const ValueKey('tutorial-next')));
+    expect(find.text('GESTURES & BUTTONS'), findsOneWidget);
+    await press(tester, find.byKey(const ValueKey('tutorial-next')));
+    expect(find.text('CUSTOMIZE BUTTONS'), findsOneWidget);
+    await press(tester, find.byKey(const ValueKey('tutorial-next')));
+    expect(find.text("YOU'RE READY!"), findsOneWidget);
+  }
+
   String tourProgress(int zeroBasedStep) =>
       '${zeroBasedStep + 1} / ${CoachTourStep.values.length}';
 
-  Future<void> advanceCoachTourToPlayLevel(WidgetTester tester) async {
+  Future<void> advanceCoachTourToPlayLevel(
+    WidgetTester tester, {
+    bool buttonsMode = false,
+  }) async {
     for (final step in CoachTourStep.values) {
       if (step == CoachTourStep.playLevel) {
         continue;
       }
+      // GESTURES mode skips the button-editor steps entirely.
+      if (!buttonsMode &&
+          (step == CoachTourStep.buttonPlacement ||
+              step == CoachTourStep.saveLayout)) {
+        continue;
+      }
       expect(find.text(step.title), findsOneWidget, reason: step.name);
-      expect(find.text(step.message), findsOneWidget, reason: step.name);
+      expect(
+        find.text(step.messageFor(buttonsMode: buttonsMode)),
+        findsOneWidget,
+        reason: step.name,
+      );
       expect(
         find.text(tourProgress(step.index)),
         findsOneWidget,
         reason: step.name,
       );
       expect(tester.takeException(), isNull, reason: step.name);
-      if (step.isActionStep) {
+      if (step.isActionFor(buttonsMode: buttonsMode)) {
         expect(
           find.byKey(const ValueKey('coach-next')),
           findsNothing,
@@ -138,11 +182,7 @@ void main() {
           findsOneWidget,
           reason: step.name,
         );
-        expect(
-          find.text(step.actionHint),
-          findsOneWidget,
-          reason: step.name,
-        );
+        expect(find.text(step.actionHint), findsOneWidget, reason: step.name);
         final bubbleRect = tester.getRect(
           find.byKey(const ValueKey('coach-bubble')),
         );
@@ -157,7 +197,11 @@ void main() {
         await press(tester, find.byKey(const ValueKey('coach-target')));
         if (step == CoachTourStep.settings) {
           await tester.pump(const Duration(milliseconds: 400));
-          expect(find.byType(SettingsScreen), findsOneWidget, reason: step.name);
+          expect(
+            find.byType(SettingsScreen),
+            findsOneWidget,
+            reason: step.name,
+          );
         } else if (step == CoachTourStep.customize) {
           await tester.pump(const Duration(milliseconds: 400));
           expect(
@@ -179,6 +223,12 @@ void main() {
         );
         expect(find.text('GOT IT'), findsOneWidget, reason: step.name);
         await press(tester, find.byKey(const ValueKey('coach-next')));
+        if (step == CoachTourStep.customize && !buttonsMode) {
+          // GESTURES tip: CUSTOMIZE is disabled, so Settings closes and the
+          // tour returns home for the remaining feature steps.
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(find.byType(SettingsScreen), findsNothing, reason: step.name);
+        }
         if (step == CoachTourStep.saveLayout) {
           await tester.pump(const Duration(milliseconds: 400));
           expect(
@@ -186,11 +236,7 @@ void main() {
             findsNothing,
             reason: step.name,
           );
-          expect(
-            find.byType(SettingsScreen),
-            findsNothing,
-            reason: step.name,
-          );
+          expect(find.byType(SettingsScreen), findsNothing, reason: step.name);
         }
       }
     }
@@ -235,12 +281,15 @@ void main() {
       },
     );
 
-    test('an older tour version marker still requires the current tour', () async {
-      SharedPreferences.setMockInitialValues({_tourKey: 1});
-      OnboardingController.instance.debugResetForTests();
-      await OnboardingController.instance.load();
-      expect(OnboardingController.instance.needsTour, isTrue);
-    });
+    test(
+      'an older tour version marker still requires the current tour',
+      () async {
+        SharedPreferences.setMockInitialValues({_tourKey: 1});
+        OnboardingController.instance.debugResetForTests();
+        await OnboardingController.instance.load();
+        expect(OnboardingController.instance.needsTour, isTrue);
+      },
+    );
 
     test('completeTour persists and survives a fresh load', () async {
       await OnboardingController.instance.load();
@@ -290,17 +339,12 @@ void main() {
       expect(save, contains('save changes'));
       expect(save, contains('reset'));
 
-      final gesturesTip =
-          CoachTourStep.customize.messageFor(buttonsMode: false).toLowerCase();
+      final gesturesTip = CoachTourStep.customize
+          .messageFor(buttonsMode: false)
+          .toLowerCase();
       expect(gesturesTip, contains('buttons mode only'));
-      expect(
-        CoachTourStep.customize.isActionFor(buttonsMode: false),
-        isFalse,
-      );
-      expect(
-        CoachTourStep.customize.isActionFor(buttonsMode: true),
-        isTrue,
-      );
+      expect(CoachTourStep.customize.isActionFor(buttonsMode: false), isFalse);
+      expect(CoachTourStep.customize.isActionFor(buttonsMode: true), isTrue);
     });
 
     testWidgets(
@@ -308,9 +352,7 @@ void main() {
       'instead of opening the disabled button editor',
       (tester) async {
         await setLandscape(tester, const Size(640, 360));
-        SettingsController.instance.setControlScheme(
-          ControlScheme.gestures,
-        );
+        SettingsController.instance.setControlScheme(ControlScheme.gestures);
         await OnboardingController.instance.load();
         await pumpApp(tester);
 
@@ -379,10 +421,15 @@ void main() {
         // frozen on the first real feature step.
         await press(tester, find.byKey(const ValueKey('home-play')));
         expect(find.text('PLAY LEVEL'), findsOneWidget);
-        expect(find.byKey(const ValueKey('coach-tour-overlay')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('coach-tour-overlay')),
+          findsOneWidget,
+        );
         expect(find.text('PROFILE & RANK'), findsOneWidget);
         expect(
-          find.text('Score points to climb ranks. Tap your avatar to see progress.'),
+          find.text(
+            'Score points to climb ranks. Tap your avatar to see progress.',
+          ),
           findsOneWidget,
         );
         expect(find.text(tourProgress(0)), findsOneWidget);
@@ -401,8 +448,8 @@ void main() {
         expect(find.text('PROFILE & RANK'), findsOneWidget);
 
         // Home features, Settings (controls/gestures), the Customize Buttons
-        // editor (move/resize/save) and the remaining home features each get
-        // their own popup.
+        // tip (no button editor in GESTURES mode) and the remaining home
+        // features each get their own popup.
         await advanceCoachTourToPlayLevel(tester);
 
         // Final step requires tapping the real PLAY LEVEL target.
@@ -418,28 +465,34 @@ void main() {
         expect(find.byType(SettingsScreen), findsNothing);
         expect(find.byType(ButtonCustomizeScreen), findsNothing);
 
-        await press(
-          tester,
-          find.byKey(const ValueKey('coach-target')),
-        );
+        await press(tester, find.byKey(const ValueKey('coach-target')));
         await tester.pump(const Duration(milliseconds: 400));
 
         // Enters the in-game live tutorial; first-run state not persisted yet.
+        // A fresh install defaults to GESTURES mode.
         expect(find.byType(StickmanRunScreen), findsOneWidget);
         expect(find.text('JUMP!'), findsOneWidget);
-        expect(find.byKey(const ValueKey('live-tutorial-overlay')), findsOneWidget);
+        expect(find.text('Swipe UP on the screen to hop.'), findsOneWidget);
+        expect(find.byKey(const ValueKey('jump-button')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('live-tutorial-overlay')),
+          findsOneWidget,
+        );
         expect(OnboardingController.instance.needsTour, isTrue);
         expect(
           (await SharedPreferences.getInstance()).getInt(_tourKey),
           isNull,
         );
 
-        await finishButtonsTutorial(tester);
+        await finishGesturesTutorial(tester);
         expect(find.text("YOU'RE READY!"), findsOneWidget);
         await press(tester, find.byKey(const ValueKey('tutorial-finish')));
 
         expect(OnboardingController.instance.needsTour, isFalse);
-        expect(find.byKey(const ValueKey('live-tutorial-overlay')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('live-tutorial-overlay')),
+          findsNothing,
+        );
         final prefs = await SharedPreferences.getInstance();
         expect(prefs.getInt(_tourKey), OnboardingController.tourVersion);
 
@@ -463,7 +516,10 @@ void main() {
         expect(find.byKey(const ValueKey('home-play')), findsOneWidget);
 
         await press(tester, find.byKey(const ValueKey('home-play')));
-        expect(find.byKey(const ValueKey('coach-tour-overlay')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('coach-tour-overlay')),
+          findsOneWidget,
+        );
         expect(find.text('PROFILE & RANK'), findsOneWidget);
         expect(find.text('SKIP'), findsOneWidget);
 
@@ -482,7 +538,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
         expect(find.byType(StickmanRunScreen), findsOneWidget);
         expect(find.byKey(const ValueKey('coach-tour-overlay')), findsNothing);
-        expect(find.byKey(const ValueKey('live-tutorial-overlay')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('live-tutorial-overlay')),
+          findsNothing,
+        );
       },
     );
 
@@ -497,7 +556,10 @@ void main() {
         expect(find.byKey(const ValueKey('coach-tour-overlay')), findsNothing);
         await press(tester, find.byKey(const ValueKey('home-play')));
         expect(find.text('PROFILE & RANK'), findsOneWidget);
-        expect(find.byKey(const ValueKey('coach-tour-overlay')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('coach-tour-overlay')),
+          findsOneWidget,
+        );
 
         // Close the app mid-tour (no completion persisted yet).
         await tester.pumpWidget(const SizedBox());
@@ -516,7 +578,10 @@ void main() {
 
         // Entering the main home page starts the tour again from step one.
         await press(tester, find.byKey(const ValueKey('home-play')));
-        expect(find.byKey(const ValueKey('coach-tour-overlay')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('coach-tour-overlay')),
+          findsOneWidget,
+        );
         expect(find.text('PROFILE & RANK'), findsOneWidget);
         expect(find.text(tourProgress(0)), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -538,7 +603,10 @@ void main() {
 
         expect(find.byKey(const ValueKey('coach-tour-overlay')), findsNothing);
         await press(tester, find.byKey(const ValueKey('home-play')));
-        expect(find.byKey(const ValueKey('coach-tour-overlay')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('coach-tour-overlay')),
+          findsOneWidget,
+        );
         expect(find.text('PROFILE & RANK'), findsOneWidget);
         expect(OnboardingController.instance.needsTour, isTrue);
       },
@@ -558,7 +626,10 @@ void main() {
         expect(find.byKey(const ValueKey('home-play')), findsOneWidget);
 
         await press(tester, find.byKey(const ValueKey('home-play')));
-        expect(find.byKey(const ValueKey('coach-tour-overlay')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('coach-tour-overlay')),
+          findsOneWidget,
+        );
         expect(find.text('PROFILE & RANK'), findsOneWidget);
       },
     );
@@ -585,65 +656,69 @@ void main() {
       },
     );
 
-    testWidgets('coach tour is overflow-free at every supported landscape size', (
-      tester,
-    ) async {
-      for (final size in <Size>[
-        const Size(640, 360),
-        const Size(800, 360),
-        const Size(1280, 800),
-      ]) {
-        await setLandscape(tester, size);
-        SharedPreferences.setMockInitialValues({});
-        OnboardingController.instance.debugResetForTests();
-        await OnboardingController.instance.load();
+    testWidgets(
+      'coach tour is overflow-free at every supported landscape size',
+      (tester) async {
+        for (final size in <Size>[
+          const Size(640, 360),
+          const Size(800, 360),
+          const Size(1280, 800),
+        ]) {
+          await setLandscape(tester, size);
+          SharedPreferences.setMockInitialValues({});
+          OnboardingController.instance.debugResetForTests();
+          await OnboardingController.instance.load();
 
-        await tester.pumpWidget(const StickmanRunApp());
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 80));
+          await tester.pumpWidget(const StickmanRunApp());
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 80));
 
-        expect(find.text('STICKMAN\nRUN'), findsOneWidget, reason: '$size');
-        expect(tester.takeException(), isNull, reason: 'welcome $size');
-        expect(
-          find.byKey(const ValueKey('coach-tour-overlay')),
-          findsNothing,
-          reason: 'welcome must stay free of the tour at $size',
-        );
+          expect(find.text('STICKMAN\nRUN'), findsOneWidget, reason: '$size');
+          expect(tester.takeException(), isNull, reason: 'welcome $size');
+          expect(
+            find.byKey(const ValueKey('coach-tour-overlay')),
+            findsNothing,
+            reason: 'welcome must stay free of the tour at $size',
+          );
 
-        await press(tester, find.byKey(const ValueKey('home-play')));
+          await press(tester, find.byKey(const ValueKey('home-play')));
 
-        await advanceCoachTourToPlayLevel(tester);
+          await advanceCoachTourToPlayLevel(tester);
 
-        expect(
-          find.text(CoachTourStep.playLevel.title),
-          findsOneWidget,
-          reason: 'play level $size',
-        );
-        expect(
-          find.text(tourProgress(CoachTourStep.playLevel.index)),
-          findsOneWidget,
-          reason: 'play level progress $size',
-        );
-        expect(tester.takeException(), isNull, reason: 'play level $size');
-        final bubble = tester.getRect(
-          find.byKey(const ValueKey('coach-bubble')),
-        );
-        final target = tester.getRect(
-          find.byKey(const ValueKey('coach-target')),
-        );
-        expect(
-          bubble.overlaps(target),
-          isFalse,
-          reason: 'PLAY LEVEL bubble must not cover target at $size',
-        );
-        expect(find.byKey(const ValueKey('coach-target')), findsOneWidget);
+          expect(
+            find.text(CoachTourStep.playLevel.title),
+            findsOneWidget,
+            reason: 'play level $size',
+          );
+          expect(
+            find.text(tourProgress(CoachTourStep.playLevel.index)),
+            findsOneWidget,
+            reason: 'play level progress $size',
+          );
+          expect(tester.takeException(), isNull, reason: 'play level $size');
+          final bubble = tester.getRect(
+            find.byKey(const ValueKey('coach-bubble')),
+          );
+          final target = tester.getRect(
+            find.byKey(const ValueKey('coach-target')),
+          );
+          expect(
+            bubble.overlaps(target),
+            isFalse,
+            reason: 'PLAY LEVEL bubble must not cover target at $size',
+          );
+          expect(find.byKey(const ValueKey('coach-target')), findsOneWidget);
 
-        await press(tester, find.byKey(const ValueKey('coach-skip')));
-        expect(find.byKey(const ValueKey('coach-tour-overlay')), findsNothing);
-        await tester.pumpWidget(const SizedBox());
-        await tester.pump();
-      }
-    });
+          await press(tester, find.byKey(const ValueKey('coach-skip')));
+          expect(
+            find.byKey(const ValueKey('coach-tour-overlay')),
+            findsNothing,
+          );
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump();
+        }
+      },
+    );
   });
 
   group('Replay entry points', () {
@@ -654,9 +729,12 @@ void main() {
         await setLandscape(tester, const Size(640, 360));
         SharedPreferences.setMockInitialValues({
           _tourKey: OnboardingController.tourVersion,
+          // Existing saved BUTTONS choice must be preserved on upgrade.
+          'game_control_scheme': 'buttons',
         });
         OnboardingController.instance.debugResetForTests();
         await OnboardingController.instance.load();
+        await SettingsController.instance.load();
         final prefs = await SharedPreferences.getInstance();
 
         await pumpApp(tester);
@@ -681,7 +759,10 @@ void main() {
         // in replay mode on its first feature step.
         expect(find.byType(SettingsScreen), findsNothing);
         expect(find.byType(StickmanRunScreen), findsNothing);
-        expect(find.byKey(const ValueKey('coach-tour-overlay')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('coach-tour-overlay')),
+          findsOneWidget,
+        );
         expect(find.text('PROFILE & RANK'), findsOneWidget);
         expect(find.text(tourProgress(0)), findsOneWidget);
         expect(find.text('PLAY LEVEL'), findsOneWidget);
@@ -689,7 +770,7 @@ void main() {
         expect(find.text('SKIP'), findsNothing);
         expect(OnboardingController.instance.needsTour, isFalse);
 
-        await advanceCoachTourToPlayLevel(tester);
+        await advanceCoachTourToPlayLevel(tester, buttonsMode: true);
         expect(find.text('READY TO RUN?'), findsOneWidget);
         await press(tester, find.byKey(const ValueKey('coach-target')));
         await tester.pump(const Duration(milliseconds: 400));
@@ -740,7 +821,10 @@ void main() {
         await tester.pump();
 
         expect(find.text('STICKMAN GUIDE'), findsNothing);
-        expect(find.byKey(const ValueKey('coach-tour-overlay')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('coach-tour-overlay')),
+          findsOneWidget,
+        );
         expect(find.text('PROFILE & RANK'), findsOneWidget);
         expect(find.text(tourProgress(0)), findsOneWidget);
         expect(find.text('CLOSE'), findsOneWidget);
@@ -763,6 +847,8 @@ void main() {
       'BUTTONS tutorial advances by real JUMP/CRAWL/SMASH presses then LET\'S RUN',
       (tester) async {
         await setLandscape(tester, const Size(640, 360));
+        // BUTTONS is no longer the default; select it explicitly.
+        SettingsController.instance.setControlScheme(ControlScheme.buttons);
         await OnboardingController.instance.load();
         await pumpTutorialScreen(tester);
 
@@ -821,7 +907,10 @@ void main() {
 
         await press(tester, find.byKey(const ValueKey('tutorial-finish')));
         expect(OnboardingController.instance.needsTour, isFalse);
-        expect(find.byKey(const ValueKey('live-tutorial-overlay')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('live-tutorial-overlay')),
+          findsNothing,
+        );
         final prefs = await SharedPreferences.getInstance();
         expect(prefs.getInt(_tourKey), OnboardingController.tourVersion);
 
@@ -899,7 +988,10 @@ void main() {
 
         await press(tester, find.byKey(const ValueKey('tutorial-finish')));
         expect(OnboardingController.instance.needsTour, isFalse);
-        expect(find.byKey(const ValueKey('live-tutorial-overlay')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('live-tutorial-overlay')),
+          findsNothing,
+        );
       },
     );
 
@@ -955,65 +1047,66 @@ void main() {
       }
     });
 
-    testWidgets('in-game replay uses CLOSE / DONE and never changes completion', (
-      tester,
-    ) async {
-      await setLandscape(tester, const Size(640, 360));
-      SharedPreferences.setMockInitialValues({
-        _tourKey: OnboardingController.tourVersion,
-      });
-      OnboardingController.instance.debugResetForTests();
-      await OnboardingController.instance.load();
-      expect(OnboardingController.instance.needsTour, isFalse);
+    testWidgets(
+      'in-game replay uses CLOSE / DONE and never changes completion',
+      (tester) async {
+        await setLandscape(tester, const Size(640, 360));
+        SharedPreferences.setMockInitialValues({
+          _tourKey: OnboardingController.tourVersion,
+        });
+        OnboardingController.instance.debugResetForTests();
+        await OnboardingController.instance.load();
+        expect(OnboardingController.instance.needsTour, isFalse);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
-                child: ElevatedButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const StickmanRunScreen(
-                        initialLevel: 1,
-                        liveTutorial: true,
-                        tutorialReplay: true,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const StickmanRunScreen(
+                          initialLevel: 1,
+                          liveTutorial: true,
+                          tutorialReplay: true,
+                        ),
                       ),
                     ),
+                    child: const Text('OPEN TOUR'),
                   ),
-                  child: const Text('OPEN TOUR'),
                 ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      await tester.tap(find.text('OPEN TOUR'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('JUMP!'), findsOneWidget);
-      expect(find.text('CLOSE'), findsOneWidget);
-      expect(find.text('SKIP'), findsNothing);
+        await tester.tap(find.text('OPEN TOUR'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.text('JUMP!'), findsOneWidget);
+        expect(find.text('CLOSE'), findsOneWidget);
+        expect(find.text('SKIP'), findsNothing);
 
-      await press(tester, find.byKey(const ValueKey('tutorial-skip')));
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('OPEN TOUR'), findsOneWidget);
-      expect(OnboardingController.instance.needsTour, isFalse);
+        await press(tester, find.byKey(const ValueKey('tutorial-skip')));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.text('OPEN TOUR'), findsOneWidget);
+        expect(OnboardingController.instance.needsTour, isFalse);
 
-      // Reopen and finish via the final CTA: returns without mutating prefs.
-      await tester.tap(find.text('OPEN TOUR'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      await finishButtonsTutorial(tester);
-      expect(find.text('DONE'), findsOneWidget);
-      await press(tester, find.byKey(const ValueKey('tutorial-finish')));
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('OPEN TOUR'), findsOneWidget);
-      expect(OnboardingController.instance.needsTour, isFalse);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getInt(_tourKey), OnboardingController.tourVersion);
-    });
+        // Reopen and finish via the final CTA: returns without mutating prefs.
+        await tester.tap(find.text('OPEN TOUR'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await finishGesturesTutorial(tester);
+        expect(find.text('DONE'), findsOneWidget);
+        await press(tester, find.byKey(const ValueKey('tutorial-finish')));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.text('OPEN TOUR'), findsOneWidget);
+        expect(OnboardingController.instance.needsTour, isFalse);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getInt(_tourKey), OnboardingController.tourVersion);
+      },
+    );
   });
 
   group('First-visit hints', () {

@@ -120,7 +120,7 @@ class GameSettings {
 
   /// Nullable only as a defensive guard: after a hot reload a live
   /// [GameSettings] from before this field existed can have it
-  /// uninitialized. Consumers treat null as [ControlScheme.buttons].
+  /// uninitialized. Consumers treat null as [ControlScheme.gestures].
   final ControlScheme? controlScheme;
 
   /// When true, the device vibrates on smash and on hitting an obstacle.
@@ -164,7 +164,7 @@ class GameSettings {
     this.stickmanColor = 0xFFFFFFFF,
     this.coinSize = CoinSize.medium,
     this.highContrast = false,
-    this.controlScheme = ControlScheme.buttons,
+    this.controlScheme = ControlScheme.gestures,
     this.vibrationsEnabled = false,
     this.musicEnabled = true,
     this.sfxEnabled = true,

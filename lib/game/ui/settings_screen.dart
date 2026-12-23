@@ -92,7 +92,7 @@ class SettingsScreen extends StatelessWidget {
                               options: ControlScheme.values,
                               selected:
                                   settings.controlScheme ??
-                                  ControlScheme.buttons,
+                                  ControlScheme.gestures,
                               labelOf: (s) => s.label,
                               onSelected:
                                   SettingsController.instance.setControlScheme,

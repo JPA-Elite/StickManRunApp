@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flutter_app/game/audio/audio_controller.dart';
 import 'package:flutter_app/game/settings/legendary_defs.dart';
+import 'package:flutter_app/game/settings/settings_controller.dart';
 import 'package:flutter_app/game/settings/skill_controller.dart';
 import 'package:flutter_app/game/ui/stickman_run_screen.dart';
 
@@ -13,7 +14,16 @@ import 'fake_audio_players.dart';
 /// from the buttons control scheme, where the player taps the on-screen
 /// ATTACK and JUMP buttons instead of swiping.
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() async {
+    // GESTURES is the fresh-install default; opt into BUTTONS explicitly.
+    SharedPreferences.setMockInitialValues({'game_control_scheme': 'buttons'});
+    // Keep SettingsController.load() away from real audio plugins in tests.
+    AudioController.testInstance = AudioController(
+      playerFactory: FakeAudioPlayer.new,
+      sfxEngine: FakeSfxEngine(),
+    );
+    await SettingsController.instance.load();
+  });
 
   testWidgets('GOLD RUSH triggers in button mode via ATTACK,ATTACK,JUMP', (
     tester,
@@ -44,8 +54,9 @@ void main() {
     );
 
     // Let real async (sprite decoding) settle before pumping the screen.
-    await tester
-        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
 
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1.0;
@@ -56,9 +67,9 @@ void main() {
     );
     await tester.pump();
 
-    // Start the run (default control scheme is BUTTONS). START RUN stays
-    // LOADING until the hero run sprites decode (real async work, so use
-    // real delays between pumps).
+    // Start the run (BUTTONS selected above). START RUN stays LOADING until
+    // the hero run sprites decode (real async work, so use real delays between
+    // pumps).
     final startBtn = find.text('START RUN');
     for (var i = 0; i < 40 && startBtn.evaluate().isEmpty; i++) {
       await tester.runAsync(
@@ -72,8 +83,16 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(seconds: 2));
 
-    expect(find.byIcon(Icons.arrow_upward), findsOneWidget, reason: 'JUMP button');
-    expect(find.byIcon(Icons.sports_mma), findsOneWidget, reason: 'ATTACK button');
+    expect(
+      find.byIcon(Icons.arrow_upward),
+      findsOneWidget,
+      reason: 'JUMP button',
+    );
+    expect(
+      find.byIcon(Icons.sports_mma),
+      findsOneWidget,
+      reason: 'ATTACK button',
+    );
 
     // Attack -> attack -> jump. The second attack lands while the smash is
     // still cooling down (<= 0.5s); its combo input must still register so

@@ -241,8 +241,14 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
   static const double _touchTrailMaxLengthPx = 140.0;
   final List<(Offset pos, double ageSec)> _touchTrail = [];
 
-  bool get _touchTrailActive =>
-      _settings.controlScheme == ControlScheme.gestures;
+  /// True when the active control scheme is GESTURES. A null scheme (legacy
+  /// hot-reload state) is treated as GESTURES, matching the fresh-install
+  /// default.
+  bool get _gesturesMode =>
+      (_settings.controlScheme ?? ControlScheme.gestures) ==
+      ControlScheme.gestures;
+
+  bool get _touchTrailActive => _gesturesMode;
 
   double _trailLengthPx() {
     var length = 0.0;
@@ -755,14 +761,14 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
 
   /// In gestures mode a single tap smashes (cooldown handled by the engine).
   bool get _canTapToSmash =>
-      _settings.controlScheme == ControlScheme.gestures &&
+      _gesturesMode &&
       _snapshot.status == GameStatus.running &&
       !_paused &&
       !_cinematicActive;
 
   /// True when swipe gestures control jump/crawl (running and not paused).
   bool get _gesturesActive =>
-      _settings.controlScheme == ControlScheme.gestures &&
+      _gesturesMode &&
       _snapshot.status == GameStatus.running &&
       !_paused &&
       !_cinematicActive;
@@ -1416,7 +1422,7 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
   }
 
   Widget _buildJumpButton({required double width, required double height}) {
-    if (_settings.controlScheme == ControlScheme.gestures) {
+    if (_gesturesMode) {
       return const SizedBox.shrink();
     }
     if (_cinematicActive) return const SizedBox.shrink();
@@ -1455,7 +1461,7 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
   }
 
   Widget _buildCrawlButton({required double width, required double height}) {
-    if (_settings.controlScheme == ControlScheme.gestures) {
+    if (_gesturesMode) {
       return const SizedBox.shrink();
     }
     if (_cinematicActive) return const SizedBox.shrink();
@@ -1496,7 +1502,7 @@ class _StickmanRunScreenState extends State<StickmanRunScreen>
   Widget _buildSmashButton({required double width, required double height}) {
     if (_cinematicActive) return const SizedBox.shrink();
     if (_snapshot.status != GameStatus.running) return const SizedBox.shrink();
-    if (_settings.controlScheme == ControlScheme.gestures) {
+    if (_gesturesMode) {
       return _buildSmashIndicator(width: width, height: height);
     }
     final isRunning = _snapshot.status == GameStatus.running;

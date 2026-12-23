@@ -54,7 +54,7 @@ class SettingsController extends ChangeNotifier {
       controlScheme: switch (prefs.getString(_keyControlScheme)) {
         'gestures' => ControlScheme.gestures,
         'buttons' => ControlScheme.buttons,
-        _ => ControlScheme.buttons,
+        _ => ControlScheme.gestures,
       },
       vibrationsEnabled: prefs.getBool(_keyVibrations) ?? false,
       attackButtonDx: _normalized(prefs.getDouble(_keyAttackDx), 0.07),
@@ -111,7 +111,7 @@ class SettingsController extends ChangeNotifier {
       await prefs.setString(_keyCoinSize, _settings.coinSize.name);
       await prefs.setBool(_keyHighContrast, _settings.highContrast);
       await prefs.setString(
-          _keyControlScheme, _settings.controlScheme?.name ?? 'buttons');
+          _keyControlScheme, _settings.controlScheme?.name ?? 'gestures');
       await prefs.setBool(_keyVibrations, _settings.vibrationsEnabled);
       await prefs.setDouble(_keyAttackDx, _settings.attackButtonDx);
       await prefs.setDouble(_keyAttackDy, _settings.attackButtonDy);

@@ -389,7 +389,8 @@ class _HowToItems extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = SettingsController.instance.settings.controlScheme;
-    final gestures = scheme == ControlScheme.gestures;
+    final gestures =
+        (scheme ?? ControlScheme.gestures) == ControlScheme.gestures;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -418,7 +419,8 @@ class _HowToItems extends StatelessWidget {
         _HowToRow(
           icon: Icons.star,
           title: 'SCORE',
-          definition: 'Collect coins for +10 each and grab shield/magnet boosts.',
+          definition:
+              'Collect coins for +10 each and grab shield/magnet boosts.',
         ),
         _HowToRow(
           icon: Icons.gesture,
@@ -432,9 +434,9 @@ class _HowToItems extends StatelessWidget {
           title: 'CUSTOMIZE BUTTONS',
           definition: gestures
               ? 'Customize buttons works in BUTTONS mode only. Switch to '
-                  'BUTTONS in Settings → CONTROLS to use it.'
+                    'BUTTONS in Settings → CONTROLS to use it.'
               : 'Open Settings → CUSTOMIZE. Drag a button to move it. Tap − '
-                  'or + to resize it. Tap SAVE CHANGES to keep it.',
+                    'or + to resize it. Tap SAVE CHANGES to keep it.',
         ),
       ],
     );
@@ -514,11 +516,7 @@ class _GuideRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          SizedBox(
-            width: 38,
-            height: 38,
-            child: GuideGlyph(kind: item.kind),
-          ),
+          SizedBox(width: 38, height: 38, child: GuideGlyph(kind: item.kind)),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

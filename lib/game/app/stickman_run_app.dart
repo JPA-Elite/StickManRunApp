@@ -251,7 +251,7 @@ class _StickmanRunAppState extends State<StickmanRunApp>
   /// buttons, so the button-editor tour steps are skipped.
   bool get _tourButtonsMode =>
       (SettingsController.instance.settings.controlScheme ??
-          ControlScheme.buttons) ==
+          ControlScheme.gestures) ==
       ControlScheme.buttons;
 
   /// Index of the step after [from]. In GESTURES mode the move/resize and

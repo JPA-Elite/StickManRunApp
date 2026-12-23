@@ -139,12 +139,12 @@ Coins also feed the speed ramp — every coin slightly increases scroll speed, s
 
 ## Controls
 
-Two schemes (`ControlScheme` in settings; switch anytime in Settings):
+Two schemes (`ControlScheme` in settings; switch anytime in Settings). Fresh installs start in **GESTURES**; a previously saved BUTTONS choice is kept:
 
 | Scheme | Jump | Crawl | Smash / Attack | Notes |
 |--------|------|-------|----------------|-------|
-| **BUTTONS** (default) | JUMP button (bottom-right) | CRAWL button (bottom-right) | SMASH button (bottom-left) | Buttons are draggable to any position and individually resizable (0.5×–2.05×) via the Button Customize screen |
-| **GESTURES** | Swipe up / tap upper area | Swipe down / hold lower area | Tap attack zone | Includes a touch-trail effect; no buttons on screen |
+| **GESTURES** (default) | Swipe up / tap upper area | Swipe down / hold lower area | Tap attack zone | Includes a touch-trail effect; no buttons on screen |
+| **BUTTONS** | JUMP button (bottom-right) | CRAWL button (bottom-right) | SMASH button (bottom-left) | Buttons are draggable to any position and individually resizable (0.5×–2.05×) via the Button Customize screen |
 
 Legendary skills reuse the same inputs as combos (e.g. jump·jump·attack) or a screen-hold (Time Rewind). Keyboard Enter / pointer taps also count as "user interaction" to unlock web audio autoplay.
 
@@ -225,7 +225,7 @@ Cooldowns never drop below 8s. Offensive legendaries also scale damage/coin yiel
 - Stickman color (tints sprites + avatar)
 - Coin size: SMALL / MEDIUM / LARGE (visual + collision radius)
 - High-contrast mode (readability)
-- Control scheme: BUTTONS / GESTURES
+- Control scheme: GESTURES (default) / BUTTONS
 - Vibrations on/off (smash + hit haptics via `lib/game/ui/haptics.dart`)
 - Music on/off + volume (0–1), SFX on/off + volume (0–1); header speaker button flips both together
 - Button layout: drag SMASH / JUMP / CRAWL anywhere; per-button scale sliders
@@ -430,7 +430,7 @@ flutter build apk --release
 | Black screen / no music on web | Click or press any key once — browsers gate audio until first interaction; the app starts music on the first pointer/key event |
 | Music keeps playing after alt-tab (desktop) | Expected: only Android/iOS/web treat `inactive` as background; desktop ignores focus flickers |
 | Buttons overlap HUD / hard to reach | Open **Settings → Customize Buttons**: drag each button and adjust its scale slider |
-| Gestures feel unresponsive | Check **Settings → Control scheme = GESTURES**; use swipe-up = jump, swipe-down = crawl, tap attack zone = smash |
+| Gestures feel unresponsive | Gestures is the default scheme (also **Settings → Control scheme = GESTURES**); use swipe-up = jump, swipe-down = crawl, tap attack zone = smash |
 | No legendary triggers | You must **own** the legendary (Skills screen) and enter its exact combo in-run (e.g. jump·jump·attack) within the combo window; each has a 20s→8s cooldown |
 | `flutter analyze` noise in notes folders | Known: those paths are excluded in `analysis_options.yaml`; game code (`lib/game/`) must still be warning-free |
 | Release build unsigned warning | Add `android/key.properties` with your keystore details, or accept debug-key signing for local testing |
