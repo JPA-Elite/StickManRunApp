@@ -79,9 +79,16 @@ class StickmanRunPainter extends CustomPainter {
   /// Duration of the cinematic theme-change transition (matches the engine).
   static const double _themeTransitionDurationSec = 1.4;
 
-  /// Latest punching fist position + strength, used by the streak trail.
+  /// Latest punching fist position + strength, used by the smash FX.
   Offset? _punchFist;
   double _punchStrength = 0;
+
+  /// Shoulder (trail start) of the current punch, used by the comet trail.
+  Offset? _punchOrigin;
+
+  /// Progress (0..1) through the smash window, used by the smash FX to time
+  /// the punch pop, fade and sparks.
+  double _punchProgress = 0;
 
   /// The five themed levels used by the RANDOM/endless palette cycling.
   static final List<lc.LevelConfig> _cycleThemes = lc.LevelConfig.all()
@@ -269,9 +276,9 @@ class StickmanRunPainter extends CustomPainter {
       _drawStickman(canvas, snapshot.stickman);
     }
 
-    // Speed-streak trail behind the punching fist.
+    // Smash strike FX (shock rings, comic burst, slash arc, trail, sparks).
     if (snapshot.smashActive) {
-      _drawPunchStreaks(canvas);
+      _drawSmashFx(canvas);
     }
 
     // HUD ornaments (top-right).
@@ -1256,18 +1263,14 @@ class StickmanRunPainter extends CustomPainter {
         final fistY = bodyBottom - drawH * 0.47;
         final leadFist = Offset(cx + reach, fistY);
         _punchFist = leadFist;
+        _punchOrigin = Offset(cx, fistY);
         _punchStrength = punchExtend;
-        if (punchExtend > 0.55) {
-          _drawImpactBurst(
-            canvas,
-            center: leadFist,
-            size: min(w, effectiveH) * (0.45 + punchExtend * 0.55),
-            strength: (punchExtend - 0.55) / 0.45,
-          );
-        }
+        _punchProgress = smashProgress;
       } else {
         _punchFist = null;
+        _punchOrigin = null;
         _punchStrength = 0;
+        _punchProgress = 0;
       }
     } else if (crawlFrame != null) {
       // 12-frame slide sequence: crouch start -> low sprint -> rise back
@@ -1280,7 +1283,9 @@ class StickmanRunPainter extends CustomPainter {
         h: h,
       );
       _punchFist = null;
+      _punchOrigin = null;
       _punchStrength = 0;
+      _punchProgress = 0;
     } else if (runFrame != null) {
       _drawRunFrameSprite(
         canvas,
@@ -1299,23 +1304,21 @@ class StickmanRunPainter extends CustomPainter {
         final fistY = bodyBottom - drawH + drawH * 0.30;
         final leadFist = Offset(cx + reach, fistY);
         _punchFist = leadFist;
+        _punchOrigin = Offset(cx + w * 0.10, fistY);
         _punchStrength = punchExtend;
-        if (punchExtend > 0.55) {
-          _drawImpactBurst(
-            canvas,
-            center: leadFist,
-            size: min(w, effectiveH) * (0.45 + punchExtend * 0.55),
-            strength: (punchExtend - 0.55) / 0.45,
-          );
-        }
+        _punchProgress = smashProgress;
       } else {
         _punchFist = null;
+        _punchOrigin = null;
         _punchStrength = 0;
+        _punchProgress = 0;
       }
     } else {
       // Sprites are still decoding: draw no fallback body.
       _punchFist = null;
+      _punchOrigin = null;
       _punchStrength = 0;
+      _punchProgress = 0;
       return;
     }
 
@@ -1646,41 +1649,6 @@ class StickmanRunPainter extends CustomPainter {
     );
   }
 
-  /// Impact starburst drawn at the striking fist.
-  void _drawImpactBurst(
-    Canvas canvas, {
-    required Offset center,
-    required double size,
-    required double strength,
-  }) {
-    final rayPaint = Paint()
-      ..color = Colors.yellow.withOpacity(0.30 + strength * 0.55)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
-
-    const rays = 8;
-    for (int i = 0; i < rays; i++) {
-      final a = -pi / 2 + i * (2 * pi / rays) + 0.35;
-      canvas.drawLine(
-        center,
-        Offset(
-          center.dx + cos(a) * size * 0.85,
-          center.dy + sin(a) * size * 0.85,
-        ),
-        rayPaint,
-      );
-    }
-
-    canvas.drawCircle(
-      center,
-      size * 0.16,
-      Paint()
-        ..color = Colors.white.withOpacity(0.35 + strength * 0.55)
-        ..style = PaintingStyle.fill,
-    );
-  }
-
   /// Draws a power-up countdown badge: dark circle, colored ring, a tiny
   /// type glyph in the top interior, and the remaining seconds below it.
   void _drawPowerBadge(
@@ -1826,22 +1794,272 @@ class StickmanRunPainter extends CustomPainter {
     }
   }
 
-  /// Horizontal speed streaks trailing behind the punching fist.
-  void _drawPunchStreaks(Canvas canvas) {
+  /// Smash strike FX drawn over the runner after the punch lands. Layers,
+  /// bottom to top: comet trail behind the fist, warm screen wash, expanding
+  /// shock rings, a comic POP starburst with a dark ink outline, a forward
+  /// air-slash arc and flying spark glints. The burst grows and gains rings
+  /// with the combo chain so high combos hit harder on screen. Timed by the
+  /// smash window progress, so every punch sprite pose stays readable.
+  void _drawSmashFx(Canvas canvas) {
     final fist = _punchFist;
-    if (fist == null || _punchStrength <= 0) return;
+    final s = _punchStrength;
+    if (fist == null || s <= 0.02) return;
 
-    final paint = Paint()
-      ..color = Colors.white.withOpacity(0.35 + _punchStrength * 0.5)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round;
+    final p = _punchProgress;
+    final w = _stickmanWidthPx();
+    final h = _stickmanHeightPx();
+    final minDim = min(w, h);
+    final comboBoost = snapshot.combo.clamp(0, 6);
+    final comboScale = 1.0 + comboBoost * 0.06;
 
-    for (int i = 0; i < 3; i++) {
-      final y = fist.dy + (i - 1) * 9.0;
-      final len = 18 + i * 8.0;
-      canvas.drawLine(Offset(fist.dx - len, y), Offset(fist.dx - 3, y), paint);
+    // The burst opens fast as the arm locks out (p 0.19..0.35), holds at full
+    // size, then fades while the punch recoils (p 0.44..0.72).
+    final hit = ((p - 0.19) / 0.16).clamp(0.0, 1.0);
+    final fade = (1 - (p - 0.44) / 0.28).clamp(0.0, 1.0);
+    final pop = s * fade;
+    // Sized to stay balanced with the runner: the pop reads clearly but never
+    // grows wider than the character's body.
+    final baseSize = minDim * 0.40 * comboScale;
+
+    // Wind-up glint: a small star on the fist that grows as the arm thrusts.
+    if (hit <= 0.01 && pop > 0.01) {
+      _drawSparkle(
+        canvas,
+        fist,
+        baseSize * 0.16 * s,
+        Colors.white.withValues(alpha: pop),
+        const Color(0xFFFFD23F).withValues(alpha: pop),
+      );
     }
+    if (pop <= 0.01) return;
+
+    const inkColor = Color(0xFF1B1B22);
+    const gold = Color(0xFFFFC93C);
+    const hotGold = Color(0xFFFFE45C);
+
+    // --- 1. Comet trail behind the fist, fading back toward the shoulder. ---
+    final origin = _punchOrigin ?? Offset(fist.dx - w * 0.8, fist.dy);
+    final tailX = origin.dx.clamp(fist.dx - w * 1.6, fist.dx);
+    final tailY = origin.dy.clamp(fist.dy - minDim * 0.5, fist.dy + minDim * 0.5);
+    final halfH = baseSize * 0.30 * s;
+    final trail = Path()
+      ..moveTo(fist.dx, fist.dy - halfH)
+      ..quadraticBezierTo(
+        fist.dx - (fist.dx - tailX) * 0.55,
+        fist.dy - halfH * 0.85,
+        tailX,
+        tailY,
+      )
+      ..quadraticBezierTo(
+        fist.dx - (fist.dx - tailX) * 0.55,
+        fist.dy + halfH * 0.85,
+        fist.dx,
+        fist.dy + halfH,
+      )
+      ..close();
+    canvas.drawPath(
+      trail,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.centerRight,
+          end: Alignment.centerLeft,
+          colors: [
+            Colors.white.withValues(alpha: 0.65 * pop),
+            hotGold.withValues(alpha: 0.32 * pop),
+            hotGold.withValues(alpha: 0),
+          ],
+        ).createShader(
+          Rect.fromLTRB(tailX, fist.dy - halfH, fist.dx, fist.dy + halfH),
+        ),
+    );
+
+    // Crisp speed lines trailing the fist (kept from the old trail, brighter).
+    final linePaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.45 * pop)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round;
+    for (int i = 0; i < 3; i++) {
+      final y = fist.dy + (i - 1) * (halfH * 1.15);
+      final len = baseSize * (0.65 + i * 0.20);
+      canvas.drawLine(
+        Offset(fist.dx - len, y),
+        Offset(fist.dx - baseSize * 0.12, y),
+        linePaint,
+      );
+    }
+
+    // --- 2. Warm screen wash: a soft gold flash that sells the hit without
+    // hiding the road. ---
+    final washAlpha = 0.11 * pop;
+    if (washAlpha > 0.005) {
+      final washRadius = max(width, height) * 0.8;
+      canvas.drawRect(
+        Rect.fromLTWH(0, 0, width, height),
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              const Color(0xFFFFF3B0).withValues(alpha: washAlpha),
+              gold.withValues(alpha: washAlpha * 0.45),
+              gold.withValues(alpha: 0),
+            ],
+            stops: const [0.0, 0.45, 1.0],
+          ).createShader(Rect.fromCircle(center: fist, radius: washRadius)),
+      );
+    }
+
+    // --- 3. Shock rings racing outward from the fist. ---
+    final ringCount = 2 + (comboBoost >= 3 ? 1 : 0);
+    for (int i = 0; i < ringCount; i++) {
+      final t = (hit * 1.15 - i * 0.22).clamp(0.0, 1.0);
+      if (t <= 0.01) continue;
+      final radius = baseSize * (0.35 + t * 0.90);
+      final ringAlpha = pop * (0.85 - i * 0.22) * (1 - t * 0.55);
+      if (ringAlpha <= 0.01) continue;
+      canvas.drawCircle(
+        fist,
+        radius,
+        Paint()
+          ..color = hotGold.withValues(alpha: ringAlpha * 0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 5.0 - i * 1.1,
+      );
+      canvas.drawCircle(
+        fist,
+        radius,
+        Paint()
+          ..color = Colors.white.withValues(alpha: ringAlpha)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0 - i * 0.4,
+      );
+    }
+
+    // --- 4. Air-slash arc in front of the fist: two stacked glowing arcs
+    // that sweep forward with the strike. Faint during the wind-up, bright on
+    // the lock-out so it reads as the punch's air blade. ---
+    final arcAlpha = pop * (0.35 + 0.65 * hit);
+    final arcR = baseSize * (0.70 + hit * 0.30);
+    final sweep = 0.95 - hit * 0.25;
+    final arcRect = Rect.fromCircle(center: fist, radius: arcR);
+    canvas.drawArc(
+      arcRect,
+      -sweep,
+      sweep * 2,
+      false,
+      Paint()
+        ..color = hotGold.withValues(alpha: 0.55 * arcAlpha)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = arcR * 0.24
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: fist, radius: arcR * 1.06),
+      -sweep * 0.85,
+      sweep * 1.7,
+      false,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.85 * arcAlpha)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = arcR * 0.075
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // --- 5. Comic POP starburst, placed just ahead of the fist so the fist
+    // still reads. Uneven sin-hashed spikes make it look hand drawn. ---
+    final popCenter = Offset(fist.dx + baseSize * 0.30 * hit, fist.dy);
+    final eased = hit + sin(hit * pi) * 0.10;
+    final burstScale = (0.30 + eased * 0.70);
+    final spikeCount = 10 + comboBoost;
+    final rotation = snapshot.timeSec * 2.2;
+    Path burstPath(double radiusFactor) {
+      final path = Path();
+      for (int i = 0; i < spikeCount * 2; i++) {
+        final outer = i.isEven;
+        final k = i / (spikeCount * 2);
+        final wobble = 1.0 + 0.22 * sin(i * 2.3 + k * 9.0);
+        final r = baseSize * radiusFactor * burstScale * (outer ? wobble : 0.50);
+        final a = rotation + k * 2 * pi;
+        final x = popCenter.dx + cos(a) * r;
+        final y = popCenter.dy + sin(a) * r * 0.92;
+        if (i == 0) {
+          path.moveTo(x, y);
+        } else {
+          path.lineTo(x, y);
+        }
+      }
+      path.close();
+      return path;
+    }
+
+    final outerBurst = burstPath(1.0);
+    canvas.drawPath(
+      outerBurst,
+      Paint()..color = const Color(0xFFFFFBEA).withValues(alpha: 0.94 * pop),
+    );
+    canvas.drawPath(
+      outerBurst,
+      Paint()
+        ..color = inkColor.withValues(alpha: pop)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.6
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawPath(
+      burstPath(0.64),
+      Paint()..color = gold.withValues(alpha: 0.96 * pop),
+    );
+    canvas.drawPath(
+      burstPath(0.32),
+      Paint()..color = Colors.white.withValues(alpha: pop),
+    );
+
+    // --- 6. Spark glints fanning out in front of the fist. ---
+    const sparkCount = 5;
+    for (int i = 0; i < sparkCount; i++) {
+      final a = -0.85 + i * (1.7 / (sparkCount - 1));
+      final dist =
+          baseSize * (0.55 + hit * 0.75) * (0.9 + 0.2 * sin(i * 1.7));
+      final c = Offset(
+        fist.dx + cos(a) * dist,
+        fist.dy + sin(a) * dist * 0.85,
+      );
+      final sr =
+          baseSize * (0.10 + 0.06 * sin(i * 2.1)) * (1 - hit * 0.35);
+      _drawSparkle(
+        canvas,
+        c,
+        sr,
+        Colors.white.withValues(alpha: pop),
+        gold.withValues(alpha: pop),
+      );
+    }
+  }
+
+  /// Four-point sparkle glint: a colored diamond cross with a round core.
+  void _drawSparkle(
+    Canvas canvas,
+    Offset c,
+    double r,
+    Color inner,
+    Color outer,
+  ) {
+    if (r <= 0.2) return;
+    final path = Path();
+    const points = 4;
+    for (int i = 0; i < points * 2; i++) {
+      final a = -pi / 2 + i * pi / points;
+      final k = i.isEven ? r : r * 0.28;
+      final x = c.dx + cos(a) * k;
+      final y = c.dy + sin(a) * k;
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = outer);
+    canvas.drawCircle(c, r * 0.26, Paint()..color = inner);
   }
 
   void _drawObstacle(Canvas canvas, Obstacle o) {
